@@ -33,7 +33,7 @@ jobs:
 
       - run: nix build .#okf -L
 
-      - uses: DeterminateSystems/flakehub-push@2769db2f8d26fe4fa21b37428901bc2b6a54e012 # main 2026-07
+      - uses: DeterminateSystems/flakehub-push@0eb6b80f98c82dc9ff27bc2164e1db0b028e1db3 # main 2026-07
         with:
           visibility: public
           include-output-paths: true

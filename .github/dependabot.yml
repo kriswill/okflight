@@ -1,6 +1,13 @@
 version: 2
 updates:
   - package-ecosystem: bun
+    groups:
+      npm-major:
+        patterns: ["*"]
+        update-types: ["major"]
+      npm-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
     directory: /
     schedule:
       interval: weekly
@@ -12,10 +19,16 @@ updates:
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
+    groups:
+      github-actions:
+        patterns: ["*"]
     directory: /
     schedule:
       interval: weekly
   - package-ecosystem: nix
+    groups:
+      nix-inputs:
+        patterns: ["*"]
     directory: /
     schedule:
       interval: weekly

@@ -100,6 +100,8 @@
       </div>
     {/if}
     {#if tab === "info"}
+      {#if m.root?.desc}<p>{m.root.desc}</p>{/if}
+      {#if m.root?.license}<p>Bundle license: {m.root.license}</p>{/if}
       <p class="about">{@html m.cfg.display.aboutHtml}</p>
       <p class="counts"
         >{m.nodes.length} concepts · {m.edges.length} links · {Object.keys(m.files).length} embedded files</p

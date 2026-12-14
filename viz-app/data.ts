@@ -9,6 +9,8 @@ export interface ConceptNode {
   title: string;
   desc: string;
   fm: Record<string, unknown>;
+  /** Raw path field -> resolved bundle path; absent on older embeds. */
+  paths?: Record<string, string>;
   body: string;
   x: number;
   y: number;
@@ -101,6 +103,7 @@ export type RootLink = { kind: "concept"; id: string } | { kind: "dir"; path: st
  *  out-links ride separately from the graph. */
 export interface RootDoc {
   title: string;
+  license?: string;
   desc: string;
   /** Raw markdown body (after frontmatter), rendered in the details panel
    *  while this index is the cards focus (absent on pre-body embeds). */
@@ -149,7 +152,7 @@ export interface VizModel {
   repoName: string | null;
   /** Normalized viz configuration (generic defaults when unconfigured). */
   cfg: VizConfig;
-  /** Header name: cfg.display.name ?? repoName ?? cfg.display.fallbackName. */
+  /** Configured name, bundle title, repo name or fallback. */
   displayName: string;
   commits: Record<string, string>;
   byId: Record<string, ConceptNode>;
@@ -375,7 +378,7 @@ export function buildModel(raw: RawData): VizModel {
     commitUrl,
     repoName,
     cfg,
-    displayName: displayName(cfg, repoName),
+    displayName: displayName(cfg, repoName, raw.root?.title),
     commits,
     byId,
     indexOf,

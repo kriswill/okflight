@@ -3,6 +3,7 @@
   import { familyRows } from "./families";
   import { encodeHash } from "./hash";
   import { createMd, esc } from "./markdown";
+  import { isPlainObject, list } from "./okf-fields";
   import type { VizState } from "./state.svelte";
 
   interface Props {
@@ -40,48 +41,19 @@
 
   const fmtDate = (v: unknown) => formatDate(v, viz.model.cfg.display.dateFormat);
 
-  const fmCell = (k: string, v: unknown): string => {
-    const date = fmtDate(v);
-    if (date) return esc(date);
-    const val = esc(Array.isArray(v) ? v.join(", ") : v);
-    if (k === "resource") {
-      const p = String(v).replace(/\/$/, "");
-      if (viz.model.files[p]) return `<a href="#" data-file="${esc(p)}">${val}</a>`;
-      if (viz.model.dirs[p]) return `<a href="#" data-dir="${esc(p)}">${val}</a>`;
-    }
-    if (k === "description") return md.autolinkPaths(val);
-    return val;
+  const fmRows = (n: { id: string; fm: Record<string, unknown> }) => {
+    const pathLink = (value: string) => md.pathLink(n.id, value);
+    const plain = (k: string, v: unknown): string => {
+      if (k === "resource" && typeof v === "string") return pathLink(v) ?? esc(v);
+      const date = fmtDate(v);
+      if (date) return esc(date);
+      const val = esc(Array.isArray(v) ? v.join(", ") : v);
+      return k === "description" ? md.autolinkPaths(val) : val;
+    };
+    return familyRows({ fmtDate, pathLink, plain }, n.fm);
   };
 
-  /** In-panel link for an OKF path-valued field (§6.2) of the selected
-   *  concept: a concept (data-node), or an embedded file/dir (data-file /
-   *  data-dir). `/`-rooted values are bundle-relative; relative ones are
-   *  doc-relative, then bundle-root-relative (the spec's own spelling), then
-   *  repo-relative like `resource`. Null: nothing embedded answers. */
-  const pathLink = (fromId: string, value: string): string | null => {
-    const bundleDir = viz.model.cfg.bundle.dir;
-    const clean = value.replace(/\/$/, "");
-    const candidates = clean.startsWith("/")
-      ? [`${bundleDir}${clean}`]
-      : [md.resolveFrom(fromId, clean), `${bundleDir}/${clean}`, clean];
-    for (const p of candidates) {
-      if (!p) continue;
-      const nid = p.startsWith(bundleDir + "/") && p.endsWith(".md") ? p.slice(bundleDir.length + 1, -3) : null;
-      if (nid && viz.model.byId[nid]) return `<a href="#" data-node="${esc(nid)}">${esc(value)}</a>`;
-      if (viz.model.files[p]) return `<a href="#" data-file="${esc(p)}">${esc(value)}</a>`;
-      if (viz.model.dirs[p]) return `<a href="#" data-dir="${esc(p)}">${esc(value)}</a>`;
-    }
-    return null;
-  };
-
-  const fmRows = (n: { id: string; fm: Record<string, unknown> }) =>
-    familyRows({ fmtDate, pathLink: (v) => pathLink(n.id, v), plain: fmCell }, n.fm);
-
-  /** The concept's `sources` entries, for footnote resolution in the body. */
-  const sourcesOf = (fm: Record<string, unknown>) =>
-    Array.isArray(fm.sources)
-      ? (fm.sources.filter((s) => s && typeof s === "object") as Record<string, unknown>[])
-      : [];
+  const sourcesOf = (fm: Record<string, unknown>) => (list(fm, "sources") ?? []).filter(isPlainObject);
 
   const NONE = '<span style="color:var(--ink-muted)">none</span>';
   const linkList = (ids: string[]) =>

@@ -112,8 +112,14 @@ export function createMd({
   /** Resolve a relative link target against a repo-root-relative directory. */
   function resolveRel(dir: string[], target: string): string | null {
     if (/^[a-z][a-z0-9+.-]*:/.test(target) || target.startsWith("#")) return null;
-    const base = [...dir];
-    for (const part of target.split("#")[0].split("/")) {
+    const base = target.startsWith("/") ? bundleParts.slice() : [...dir];
+    let path: string;
+    try {
+      path = decodeURIComponent(target.split(/[?#]/)[0]);
+    } catch {
+      return null;
+    }
+    for (const part of path.split("/")) {
       if (part === "" || part === ".") continue;
       if (part === "..") base.pop();
       else base.push(part);
@@ -121,14 +127,15 @@ export function createMd({
     return base.join("/");
   }
 
-  const bundlePrefix = bundleDir + "/";
+  const bundleParts = bundleDir.split("/").filter((part) => part && part !== ".");
+  const bundlePrefix = bundleParts.length ? bundleParts.join("/") + "/" : "";
 
   /** Directory (repo-relative) a concept's links resolve against. */
   const conceptDir = (fromId: string) => (bundlePrefix + fromId).split("/").slice(0, -1);
 
   /** Concept id if a repo-relative path is a bundle document, else null. */
   const conceptOf = (p: string | null) =>
-    p && p.startsWith(bundlePrefix) && p.endsWith(".md") && byId[p.slice(bundlePrefix.length, -3)]
+    p && p.startsWith(bundlePrefix) && p.endsWith(".md") && Object.hasOwn(byId, p.slice(bundlePrefix.length, -3))
       ? p.slice(bundlePrefix.length, -3)
       : null;
 
@@ -217,7 +224,24 @@ export function createMd({
       .join("");
   }
 
-  function render(md: string, dir: string[], sources: Record<string, unknown>[] = []): string {
+  /** Graph generation resolves path fields on disk. Only old embeds, which
+   *  lack this map entirely, need the former best-effort path guesses. */
+  function pathLink(fromId: string, value: string): string | null {
+    const paths = (byId[fromId] as { paths?: Record<string, string> } | undefined)?.paths;
+    if (paths && !Object.hasOwn(paths, value)) return null;
+    const clean = value.replace(/\/$/, "");
+    const candidates = paths ? [bundlePrefix + paths[value]] : [resolveFrom(fromId, clean), bundlePrefix + clean, clean];
+    for (const p of candidates) {
+      if (!p) continue;
+      const nid = conceptOf(p);
+      if (nid) return `<a href="#" data-node="${esc(nid)}">${esc(value)}</a>`;
+      if (Object.hasOwn(files, p)) return `<a href="#" data-file="${esc(p)}">${esc(value)}</a>`;
+      if (Object.hasOwn(dirs, p)) return `<a href="#" data-dir="${esc(p)}">${esc(value)}</a>`;
+    }
+    return null;
+  }
+
+  function render(md: string, dir: string[], sources: Record<string, unknown>[] = [], fromId = ""): string {
     const fnOrder: string[] = [];
     const inline = (s: string) => {
       const html = math
@@ -387,17 +411,9 @@ export function createMd({
               : esc(id);
         let link = "";
         if (res) {
-          // `/`-rooted is bundle-relative (§6.1); relative is doc-relative,
-          // then the spec's bundle-root spelling — same order as the panel.
-          const p = res.startsWith("/") ? bundlePrefix + res.slice(1) : resolveRel(dir, res);
-          const nid = conceptOf(p) ?? (res.startsWith("/") ? null : conceptOf(bundlePrefix + res));
-          if (/^https?:\/\//.test(res)) link = `<a href="${esc(res)}" target="_blank" rel="noopener">${esc(res)}</a>`;
-          else if (nid) link = `<a href="#" data-node="${esc(nid)}">${esc(res)}</a>`;
-          else if (p && files[p]) link = `<a href="#" data-file="${esc(p)}">${esc(res)}</a>`;
-          else if (files[bundlePrefix + res])
-            link = `<a href="#" data-file="${esc(bundlePrefix + res)}">${esc(res)}</a>`;
-          else if (files[res]) link = `<a href="#" data-file="${esc(res)}">${esc(res)}</a>`;
-          else link = `<span class="dim">${esc(res)}</span>`;
+          link = /^https?:\/\//.test(res)
+            ? `<a href="${esc(res)}" target="_blank" rel="noopener">${esc(res)}</a>`
+            : pathLink(fromId, res) ?? `<span class="dim">${esc(res)}</span>`;
         }
         return `<li data-fn-target="${esc(id)}">${text}${link ? ` — ${link}` : ""}</li>`;
       });
@@ -410,10 +426,10 @@ export function createMd({
    *  `sources` (the concept's frontmatter list) lets footnotes resolve to
    *  their source resource (OKF §5.1). */
   const mdToHtml = (md: string, fromId: string, opts: { sources?: Record<string, unknown>[] } = {}) =>
-    render(md, conceptDir(fromId), opts.sources ?? []);
+    render(md, conceptDir(fromId), opts.sources ?? [], fromId);
 
   /** Render an embedded repo markdown file; links resolve relative to it. */
   const mdFileToHtml = (md: string, path: string) => render(md, path.split("/").slice(0, -1));
 
-  return { mdToHtml, mdFileToHtml, autolinkPaths, resolveMd, resolveRepoFile, resolveFrom };
+  return { mdToHtml, mdFileToHtml, autolinkPaths, resolveMd, resolveRepoFile, resolveFrom, pathLink };
 }

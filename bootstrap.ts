@@ -6,6 +6,7 @@
 
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { OKF_VERSION } from "./lib";
 
 /** Same shape [scaffold] script/collect paths are held to at config load. */
 export const validRelDir = (dir: string): boolean => !!dir && !dir.startsWith("/") && !dir.split("/").includes("..");
@@ -80,7 +81,7 @@ ${scaffoldSection}
 }
 
 export const starterIndex = (dir: string): string => `---
-okf_version: '0.2'
+okf_version: '${OKF_VERSION}'
 ---
 
 # ${basename(dir)}

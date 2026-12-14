@@ -4,11 +4,11 @@
 [![ci](https://github.com/kriswill/okflight/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kriswill/okflight/actions/workflows/ci.yml)
 [![release](https://github.com/kriswill/okflight/actions/workflows/release.yml/badge.svg)](https://github.com/kriswill/okflight/actions/workflows/release.yml)
 
-`okf` — a CLI for maintaining an [OKF v0.2](https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md)
+`okf` — a CLI for maintaining an [OKF v0.3](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md)
 knowledge bundle: `scaffold` stubs catalog docs from the repo sources, `index`
 regenerates progressive-disclosure `index.md` listings, `validate` checks
-spec/profile conformance and links, `migrate` rewrites v0.1 docs into the v0.2
-shape, and `viz` renders the bundle as a
+spec/profile conformance and links, `migrate` upgrades older bundles to v0.3,
+and `viz` renders the bundle as a
 self-contained interactive 3D graph (single offline HTML file — Svelte 5 viewer
 around Three.js glow spheres, bundled at generation time by `Bun.build`).
 Since minification strips the bundled libraries' copyright headers and their
@@ -53,22 +53,26 @@ is the guided superset — see "Integrating into a repo" below. **Git is optiona
 filesystem (minus `[vcs] ignore` globs), stamps mtime dates, and skips commit
 links, so any directory tree — no VCS at all — can host a bundle.
 
-### OKF v0.2: provenance, trust, lifecycle, attestation
+### OKF v0.3: provenance, trust, lifecycle, attestation
 
-The v0.2 spec makes an agent-maintained corpus self-describing through a few
+The v0.3 spec makes an agent-maintained corpus self-describing through a few
 optional frontmatter families, and okflight reads all of them:
 
 - **`generated: { by, at }`** — who wrote the content and when (supersedes
   the v0.1 `timestamp`; `validate` still reads a legacy `timestamp` and
   nudges you to `okf migrate`). `by` is an **actor** — `human:<id>`,
-  `process:<id>`, or `<producer>/<version>`.
+  `team:<id>`, `process:<id>`, another `<scheme>:<id>`, or `<producer>/<version>`.
 - **`verified`** — one `{ by, at }` or a list of them. `validate` accepts
   both; the viewer derives the **trust tier** (unverified /
   machine-confirmed / human-reviewed — a `human:` verifier is what lifts it).
+  Only events at or after `generated.at` count. Without `generated`, all valid
+  events count. Older reviews remain visible as history.
 - **`status`** (`draft` | `stable` | `deprecated`, default stable) and
   **`stale_after`** (an absolute instant): `index` marks deprecated concepts
   in listings, `validate` warns once content is past due, and the viewer
   shows a stale badge.
+  Deprecated concepts can name their replacement with `superseded_by`.
+  Date-only values mean midnight UTC; date-times need an explicit offset.
 - **`sources`** — the materials a concept derives from (`resource` required;
   `id`, `title`, and the credibility signals `author`, `usage_count`,
   `last_modified`, framed by a sibling `usage_window`). Per-claim
@@ -84,11 +88,38 @@ optional frontmatter families, and okflight reads all of them:
 
 `viz` adds two built-in lenses when a bundle uses them — **status** and
 **trust** — beside any `[facet.*]` you define (a workspace facet of the same
-name wins). `okf migrate` (dry run; `--write` to apply) converts a v0.1
-bundle in place: `timestamp` → `generated`, a body `## Citations` list →
-`sources` (link items only — revision hashes stay put), and bumps the root
-`index.md` `okf_version`; it stamps `generated.by` from `[scaffold] actor`
-(else `okflight/<version>`), as `scaffold` does for the docs it emits.
+name wins). Root `index.md` metadata (`title`, `description`, `license`)
+travels with the bundle. Markdown without a nonempty `type` is not a concept.
+
+### Upgrade an existing bundle
+
+Start from a clean checkout or a backup. Run these commands in the workspace:
+
+```sh
+okf migrate                 # preview; no files written
+okf migrate --write         # apply after reviewing the plan
+okf validate --spec         # OKF v0.3 conformance only
+okf index                   # regenerate listings if managed by OKFlight
+okf validate                # also enforce workspace quality policy
+```
+
+`migrate` accepts v0.1, v0.2 and unversioned bundles. For v0.1 and
+unversioned documents it converts `timestamp` to `generated` and moves
+linked citation items into `sources`. Set `--actor=human:your-id` to
+identify the original author where appropriate; otherwise `[scaffold] actor`
+or `okflight/<version>` supplies `generated.by`. Review unversioned bundles
+carefully if `Citations` is an ordinary heading rather than legacy metadata.
+
+Paths resolve relative to the document first. If an old path worked only
+from the bundle root, migration adds `/` to preserve its target. Unresolved
+paths stay unchanged. Verification history is never refreshed by migration.
+
+The command scans configured bundle files, preflights changes, then writes
+one file at a time, updating or creating the root `index.md` last. A disk
+error can leave earlier edits in place. Inspect the diff before retrying.
+Unknown versions are refused; a v0.3 bundle is a no-op.
+
+### Workspace configuration
 
 All commands read that one optional config file (strict-validated; malformed
 config fails the command): `[bundle] dir` sets the bundle root (default
@@ -186,7 +217,7 @@ bunx @kriswill/okflight setup   # guided integration (or `init` for the bare ske
 npx @kriswill/okflight setup    # identical — no bun preinstalled required, see below
 ```
 
-okf runs on Bun ≥ 1.3.13 (`Bun.TOML`, `Bun.YAML` for frontmatter, `Bun.Glob`, and `okf viz` invokes `Bun.build` +
+okf runs on Bun ≥ 1.3.13 (`Bun.TOML`, `yaml` for frontmatter, `Bun.Glob`, and `okf viz` invokes `Bun.build` +
 the Svelte plugin at generation time), so the launcher re-execs through a
 bun: first the one on `PATH`, else the [`bun` npm
 package](https://www.npmjs.com/package/bun) that installs alongside as an

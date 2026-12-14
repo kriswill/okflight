@@ -99,7 +99,7 @@ function runCollect(entry: CollectEntry) {
       description: env.description,
       resource: path,
       ...(entry.tags.length ? { tags: entry.tags } : {}),
-      // OKF v0.2 trust stamp (§5.2); the v0.1 `timestamp` key is retired.
+      // OKF v0.3 trust stamp (§5.2); the v0.1 `timestamp` key is retired.
       generated: { by: env.actor, at: env.timestamp },
     };
     for (const [k, v] of Object.entries(entry.frontmatter)) fm[k] = expandTemplate(v, env);

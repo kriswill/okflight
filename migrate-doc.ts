@@ -11,7 +11,7 @@
 // untouched except for the removed section. Run `okf index` + `okf validate`
 // afterwards. This module is the pure per-doc step; migrate.ts is the driver.
 
-import { extractCitationsSection, isPlainObject, listItemText, sourceId, str, type FM } from "./lib";
+import { extractCitationsSection, isPlainObject, listItemText, proseLines, sourceId, str, type FM } from "./lib";
 
 /** Migrate one concept doc; null when nothing changes. */
 export function migrateDoc(fm: FM, body: string, by: string): { fm: FM; body: string; notes: string[] } | null {
@@ -47,13 +47,18 @@ export function migrateDoc(fm: FM, body: string, by: string): { fm: FM; body: st
   const cites = extractCitationsSection(body);
   let nextBody = body;
   if (cites) {
-    const existing = Array.isArray(out.sources) ? out.sources.filter(isPlainObject) : [];
+    const existing = Array.isArray(out.sources)
+      ? out.sources.filter(isPlainObject)
+      : isPlainObject(out.sources)
+        ? [out.sources]
+        : [];
     const known = new Set(existing.map((s) => String(s.resource)));
     const usedIds = new Set(existing.map((s) => String(s.id)));
     const added: FM[] = [];
     const kept: string[] = [];
+    const simple = (raw: string) => /^(?:\[[^\]]*\]\([^()\s]+\)|<https?:\/\/[^>\s]+>|https?:\/\/\S+)$/.test(raw);
     for (const item of cites.items) {
-      if (!item.resource) {
+      if (!item.resource || !simple(item.raw)) {
         kept.push(item.raw);
         continue;
       }
@@ -73,17 +78,20 @@ export function migrateDoc(fm: FM, body: string, by: string): { fm: FM; body: st
     }
     const lines = body.split("\n");
     const [start, end] = cites.range;
-    const moved = cites.items.filter((i) => i.resource);
+    const moved = cites.items.filter((i) => i.resource && simple(i.raw));
+    const prose = lines.slice(start + 1, end).some((line) => line.trim() && listItemText(line) === null);
+    if (prose && moved.length) kept.push("additional text");
     if (kept.length && moved.length) {
       // Linked items moved to sources: drop exactly those lines; the
       // non-source items (revision hashes, prose) keep the heading.
       const dropped = new Set(moved.map((i) => i.raw));
-      const keptLines = lines.filter((l, i) => !(i > start && i < end && dropped.has(listItemText(l) ?? "")));
+      const visible = proseLines(body);
+      const keptLines = lines.filter((_, i) => !(i > start && i < end && dropped.has(listItemText(visible[i]!) ?? "")));
       nextBody = keptLines.join("\n");
       notes.push(
         `${kept.length} Citations item(s) are not sources, left in place: ${kept.map((k) => `"${k}"`).join(", ")}`,
       );
-    } else if (!kept.length && (moved.length || cites.items.length === 0)) {
+    } else if (!kept.length && moved.length) {
       // Nothing left to say under the heading: remove the section and the
       // blank lines around it.
       let cut = end;

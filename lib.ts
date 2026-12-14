@@ -1,26 +1,22 @@
 // Shared PURE helpers for the OKF knowledge-bundle tooling (validate/index/
-// scaffold/migrate/viz): frontmatter parse/serialize, the OKF v0.2 trust/
+// scaffold/migrate/viz): frontmatter parse/serialize, the OKF v0.3 trust/
 // lifecycle/provenance readers, link extraction/resolution, bundle walking,
-// slugs, ANSI. No package dependency by design — frontmatter YAML is parsed
-// by Bun's built-in Bun.YAML (Bun >= 1.3.13), so the bundle stays consumable
-// without a package.json; serialization is our own, so emitted docs keep the
-// spec's hand-written style (flow mappings for {by, at}, block lists for
-// sources). Anything VCS-shaped lives behind vcs/ providers; config and
-// workspace context live in config-cli.ts.
+// slugs and ANSI. YAML source ranges are used for surgical migration edits.
+import { parse } from "yaml";
 
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, lstatSync, realpathSync } from "node:fs";
 import { join, resolve, dirname, relative, isAbsolute, sep } from "node:path";
 
-// The v0.2 readers (trust tier, status, staleness, generated.at fallback) and
+// The shared readers (trust tier, status, staleness, generated.at fallback) and
 // the FM type live in the browser-safe viz-app/okf-fields.ts so the viewer
 // derives them identically; re-exported here for the CLI modules.
 export * from "./viz-app/okf-fields";
 import { asVerifiedList, FENCE_RE, FOOTNOTE_DEF_RE, isPlainObject, obj, str, type FM } from "./viz-app/okf-fields";
 
 /** The spec revision this tooling implements (SPEC.md §12). */
-export const OKF_VERSION = "0.2";
+export const OKF_VERSION = "0.3";
 /** Bundle-root `okf_version` values consumed without a best-effort warning. */
-export const SUPPORTED_OKF_VERSIONS: readonly string[] = ["0.1", "0.2"];
+export const SUPPORTED_OKF_VERSIONS: readonly string[] = ["0.1", "0.2", OKF_VERSION];
 
 interface ConceptDoc {
   rel: string; // path relative to bundle root, e.g. "modules/nh.md"
@@ -82,12 +78,13 @@ export function walkMd(root: string, filter?: BundleFilter): string[] {
   const out: string[] = [];
   const walk = (dir: string) => {
     for (const entry of readdirSync(dir).sort()) {
-      if (entry.startsWith(".") || entry.startsWith("_")) continue;
+      if (entry.startsWith(".") || entry === "_okflight") continue;
       const abs = join(dir, entry);
       const rel = relUnder(root, abs)!;
-      if (statSync(abs).isDirectory()) {
+      const info = lstatSync(abs);
+      if (info.isDirectory()) {
         if (!filter || filter.dir(rel)) walk(abs);
-      } else if (entry.endsWith(".md") && (!filter || filter.doc(rel))) out.push(rel);
+      } else if (info.isFile() && entry.endsWith(".md") && (!filter || filter.doc(rel))) out.push(rel);
     }
   };
   walk(root);
@@ -115,7 +112,7 @@ export function parseFrontmatter(raw: string): {
   // fences; only the YAML block is normalized, the body is returned as written.
   const open = raw.startsWith("---\n") ? 4 : raw.startsWith("---\r\n") ? 5 : 0;
   if (!open) return { fm: null, fmError: null, body: raw };
-  const close = /\r?\n---\r?\n/g;
+  const close = /^---(?:\r?\n|$)/gm;
   close.lastIndex = open;
   const m = close.exec(raw);
   if (!m) return { fm: null, fmError: "unterminated frontmatter block", body: raw };
@@ -123,14 +120,20 @@ export function parseFrontmatter(raw: string): {
   const body = raw.slice(m.index + m[0].length);
   let parsed: unknown;
   try {
-    parsed = Bun.YAML.parse(lenientScalars(block));
+    try {
+      parsed = parse(block);
+    } catch (error) {
+      const legacy = lenientScalars(block);
+      if (legacy === block) throw error;
+      parsed = parse(legacy);
+    }
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     return { fm: null, fmError: `invalid YAML — ${msg.split("\n")[0]}`, body };
   }
   if (parsed === null || parsed === undefined) return { fm: {}, fmError: null, body };
   if (!isPlainObject(parsed)) return { fm: null, fmError: "frontmatter must be a YAML mapping", body };
-  return { fm: coerceStringFields(revive(parsed) as FM), fmError: null, body };
+  return { fm: coerceStringFields(parsed), fmError: null, body };
 }
 
 /** Hand-written v0.1 frontmatter (and most humans) write plain scalars
@@ -184,19 +187,6 @@ function coerceStringFields(fm: FM): FM {
   if (Array.isArray(fm.tags))
     fm.tags = fm.tags.map((t) => (typeof t === "string" || isPlainObject(t) || Array.isArray(t) ? t : String(t)));
   return fm;
-}
-
-/** Bun.YAML turns bare ISO timestamps into Date objects; OKF treats every
- *  timestamp as the literal string written (§5), so put them back. */
-function revive(v: unknown): unknown {
-  if (v instanceof Date) return v.toISOString().replace(/\.000Z$/, "Z");
-  if (Array.isArray(v)) return v.map(revive);
-  if (isPlainObject(v)) {
-    const out: Record<string, unknown> = {};
-    for (const [k, x] of Object.entries(v)) out[k] = revive(x);
-    return out;
-  }
-  return v;
 }
 
 // --- Serialization ------------------------------------------------------------
@@ -326,13 +316,7 @@ export function pathKind(s: string): PathKind {
  *  are bundle-relative (§6.1), relative ones doc-relative. Null: escapes the
  *  bundle (or is a URL/descriptor). */
 export function resolvePathField(root: string, docRel: string, value: string): string | null {
-  const kind = pathKind(value);
-  if (kind === "url" || kind === "descriptor") return null;
-  if (kind === "rooted") {
-    const clean = value.split("#")[0]!.slice(1); // fragments name a heading, not a file
-    if (!clean) return null;
-    return relUnder(root, resolve(root, clean));
-  }
+  if (pathKind(value) === "descriptor" && /\s/.test(value)) return null;
   return resolveLink(root, docRel, value);
 }
 
@@ -345,10 +329,11 @@ export function resolvePathFieldLenient(
   root: string,
   docRel: string,
   value: string,
+  version?: string | null,
 ): { rel: string | null; exists: boolean } {
   const rel = resolvePathField(root, docRel, value);
   if (rel !== null && existsSync(join(root, rel))) return { rel, exists: true };
-  if (pathKind(value) === "relative" && !value.startsWith(".")) {
+  if (rel !== null && (!version || version === "0.1" || version === "0.2") && !value.startsWith("/")) {
     const fromRoot = resolvePathField(root, "index.md", value);
     if (fromRoot !== null && existsSync(join(root, fromRoot))) return { rel: fromRoot, exists: true };
   }
@@ -429,7 +414,7 @@ export function extractCitationsSection(body: string): { items: CitationItem[]; 
   while (end < lines.length && !/^#{1,6}\s/.test(prose[end]!)) end++;
   const items: CitationItem[] = [];
   for (let i = start + 1; i < end; i++) {
-    const raw = listItemText(lines[i]!);
+    const raw = listItemText(prose[i]!);
     if (raw === null) continue;
     // The first markdown link or bare URL anywhere in the item is the source;
     // prose before it ("Manual: ", "Upstream server — ") joins the link text
@@ -497,7 +482,7 @@ export function extractLinks(body: string): string[] {
 }
 
 export function isExternal(target: string): boolean {
-  return /^[a-z][a-z0-9+.-]*:/.test(target) || target.startsWith("#");
+  return /^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith("#");
 }
 
 /** The values of a frontmatter link field (`[bundle] link-fields`, e.g.
@@ -570,9 +555,19 @@ function posixNormalize(p: string): string | null {
 
 /** Resolve a doc-relative link target to a bundle-relative path (or null if it escapes). */
 export function resolveLink(root: string, docRel: string, target: string): string | null {
-  const clean = target.split("#")[0];
-  if (!clean) return null;
-  return relUnder(root, resolve(root, dirname(docRel), clean));
+  if (isExternal(target) || target.startsWith("//")) return null;
+  let clean: string;
+  try {
+    clean = decodeURIComponent(target.split(/[?#]/, 1)[0]!);
+  } catch {
+    return null;
+  }
+  if (!clean || /[\\\0]/.test(clean)) return null;
+  const abs = target.startsWith("/") ? resolve(root, clean.slice(1)) : resolve(root, dirname(docRel), clean);
+  const rel = relUnder(root, abs);
+  if (!rel || rel.split("/").some((s) => s.startsWith("."))) return null;
+  if (existsSync(abs) && !relUnder(realpathSync(root), realpathSync(abs))) return null;
+  return rel;
 }
 
 /** The hand-written blurb of an index.md body: prose between the top and

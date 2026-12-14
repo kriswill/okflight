@@ -2,7 +2,7 @@
 // end on a throwaway v0.1 workspace — dry run, --write, idempotence, and the
 // validate hand-off.
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseFrontmatter } from "../lib";
@@ -119,7 +119,7 @@ describe("okf migrate (driver)", () => {
     expect(dry.code).toBe(0);
     expect(dry.out).toContain("~ decisions/old.md");
     expect(dry.out).toContain("timestamp -> generated { by: human:kris, at: 2026-05-28T22:53:05+00:00 }");
-    expect(dry.out).toContain("~ index.md\n    okf_version 0.1 -> 0.2");
+    expect(dry.out).toContain("~ index.md\n    okf_version 0.1 -> 0.3");
     expect(dry.out).toContain("2 file(s) would change (dry run)");
     expect(readFileSync(join(root, "kb/decisions/old.md"), "utf8")).toBe(old);
 
@@ -130,7 +130,7 @@ describe("okf migrate (driver)", () => {
     expect(migrated).toBe(
       "---\ntype: Decision\ntitle: Old\ndescription: d\ntags: [x]\ngenerated: { by: human:kris, at: 2026-05-28T22:53:05+00:00 }\nsources:\n  - id: doc\n    resource: https://example.com/doc\n    title: Doc\n---\n\n## Context\n\nx\n",
     );
-    expect(parseFrontmatter(readFileSync(join(root, "kb/index.md"), "utf8")).fm).toEqual({ okf_version: "0.2" });
+    expect(parseFrontmatter(readFileSync(join(root, "kb/index.md"), "utf8")).fm).toEqual({ okf_version: "0.3" });
     expect(readFileSync(join(root, "kb/index.md"), "utf8")).toContain("\n# kb\n\nBlurb.\n");
 
     const v = run(root, "validate");
@@ -152,5 +152,95 @@ describe("okf migrate (driver)", () => {
     expect(run(root, "migrate", "--actor=bogus").code).toBe(1);
     expect(run(root, "migrate", "--actor=process:ci").out).toContain("generated { by: process:ci, at: 2026-01-01 }");
     expect(run(root, "migrate").out).toMatch(/generated \{ by: okflight\/\d+\.\d+\.\d+/);
+  });
+
+  function workspace(index?: string) {
+    const root = mkdtempSync(join(tmpdir(), "okf-migrate-"));
+    dirs.push(root);
+    writeFileSync(join(root, "okflight.toml"), '[bundle]\ndir = "kb"\n[vcs]\nprovider = "none"\n');
+    const kb = join(root, "kb");
+    mkdirSync(join(kb, "nested"), { recursive: true });
+    const put = (path: string, text: string) => writeFileSync(join(kb, path), text);
+    const get = (path: string) => readFileSync(join(kb, path), "utf8");
+    if (index !== undefined) put("index.md", index);
+    return { root, put, get };
+  }
+
+  test("0.2: root only legacy fallbacks, preserve metadata, comments, CRLF and local targets", () => {
+    const meta = "title: 'Team' # keep\r\nx-data: [true, 2]\r\n";
+    const { root, get, put } = workspace(`---\r\nokf_version: '0.2' # previous\r\n${meta}---\r\nIntro\r\n`);
+    put("a b.py", "asset");
+    put("local.md", "root");
+    put("nested/local.md", "near");
+    const old = `---\ntype: Note\n${meta.replaceAll("\r", "")}resource: local.md\nexecutor: { resource: a%20b.py#x }\nsources: { resource: a%20b.py }\nverified: { by: human:k, at: 2020-01-01 }\n---\n## Citations\n- [Not legacy](url)\n`;
+    put("nested/a.md", old);
+    expect(run(root, "migrate").code).toBe(0);
+    expect(get("nested/a.md")).toBe(old);
+    expect(run(root, "migrate", "--write").code).toBe(0);
+    const result = get("nested/a.md");
+    expect(result.replaceAll(/['"]?\/a%20b.py(#x)?['"]?/g, "a%20b.py$1")).toBe(old);
+    expect(result).toContain("/a%20b.py#x");
+    expect(get("index.md")).toContain(`${meta}---\r\nIntro\r\n`);
+    expect(run(root, "migrate", "--write").out).toContain("nothing to do");
+    expect(get("nested/a.md")).toBe(result);
+    expect(run(root, "index").code).toBe(0);
+    expect(get("index.md")).toContain(meta);
+    expect(get("index.md")).not.toContain("(local.md)");
+  });
+
+  test.each([undefined, "# Notes\n", "---\ntitle: Notes\n---\n# Notes\n"])("unversioned index %p", (index) => {
+    const { root, put, get } = workspace(index);
+    put("note.md", "---\ntype: Note\ntimestamp: 2020-01-01\n---\n");
+    expect(run(root, "migrate", "--write").code).toBe(0);
+    expect(parseFrontmatter(get("index.md")).fm?.okf_version).toBe("0.3");
+    if (index) expect(get("index.md")).toContain("# Notes\n");
+    expect(get("note.md")).toContain("generated:");
+  });
+
+  test.each(["0.4", "banana", "[0.2]", "null", "0.1\nokf_version: 0.2"])(
+    "refuse unsupported or ambiguous %s",
+    (version) => {
+      const index = `---\nokf_version: ${version}\n---\n`;
+      const { root, put, get } = workspace(index);
+      const old = "---\ntype: Note\ntimestamp: 2020-01-01\n---\n";
+      put("a.md", old);
+      expect(run(root, "migrate", "--write").code).toBe(1);
+      expect(get("a.md")).toBe(old);
+      expect(get("index.md")).toBe(index);
+    },
+  );
+
+  test("citation migration leaves annotated bullets and fenced examples intact", () => {
+    const body = "## Citations\n- [A](a.md)\n- [B](b.md) and [C](c.md)\n```\n- [A](a.md)\n```\n";
+    const result = migrateDoc({ type: "Note" }, body, BY)!;
+    expect(result.body).toBe(body.replace("- [A](a.md)\n", ""));
+    expect(result.fm.sources).toHaveLength(1);
+  });
+
+  test("mixed citation prose is not discarded when migrating a link", () => {
+    const { root, put, get } = workspace();
+    put("a.md", "---\ntype: X\n---\n## Citations\n- [Link](https://example.org)\n\nKeep the editorial note.\n");
+    expect(run(root, "migrate", "--write").code).toBe(0);
+    expect(get("a.md")).toContain("Keep the editorial note.");
+    expect(get("a.md")).toContain("resource: https://example.org");
+  });
+
+  test("refuses a symlinked declaration without touching the target", () => {
+    const { root, put, get } = workspace();
+    put("other.md", "---\nokf_version: 0.1\n---\n");
+    symlinkSync("other.md", join(root, "kb/index.md"), "file");
+    expect(run(root, "migrate", "--write").code).toBe(1);
+    expect(get("other.md")).toContain("0.1");
+  });
+
+  test("invalid document prevents all writes", () => {
+    const index = "---\nokf_version: '0.1'\n---\n";
+    const { root, put, get } = workspace(index);
+    const old = "---\ntype: Note\ntimestamp: 2020-01-01\n---\n";
+    put("a.md", old);
+    put("z.md", "---\ntype: [\n---\n");
+    expect(run(root, "migrate", "--write").code).toBe(1);
+    expect(get("a.md")).toBe(old);
+    expect(get("index.md")).toBe(index);
   });
 });

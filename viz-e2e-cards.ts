@@ -124,6 +124,7 @@ try {
         cards.includes("hub") &&
         cards.includes("island") &&
         eq(dirs, [
+          "computations",
           "decisions",
           "experiments",
           "glossary",

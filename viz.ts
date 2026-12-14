@@ -8,7 +8,7 @@
 // one offline file:// page. Repo-specific strings/settings come from an
 // optional ./okflight.toml at the repo root (config-cli.ts); absent -> generic.
 
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { extname, join, posix } from "node:path";
 import { loadContext } from "./config-cli";
 import {
@@ -21,7 +21,7 @@ import {
   nowISO,
   parseDoc,
   pathFieldValues,
-  pathKind,
+  relUnder,
   resolveConceptRef,
   resolveLink,
   resolvePathFieldLenient,
@@ -87,7 +87,27 @@ const inBundle = bundleFilter(cfg.bundle.include, cfg.bundle.exclude);
 // --math: one-off override of display.math — KaTeX in, whatever the TOML says.
 if (argv.includes("--math")) cfg.display.math = true;
 const math = cfg.display.math;
-const reserved = new Set(okfCfg.profile.reservedFiles);
+const reserved = new Set(["index.md", "log.md", ...okfCfg.profile.reservedFiles]);
+// Guard index reads and asset embeds (including tracked directory children),
+// not just graph nodes. Don't descend into linked directories during discovery.
+const realBundle = realpathSync(bundle);
+function localFile(abs: string): boolean {
+  const lexical = relUnder(bundle, abs);
+  if (!lexical || lexical.split("/").some((part) => part.startsWith("."))) return false;
+  try {
+    const rel = relUnder(realBundle, realpathSync(abs));
+    return !!rel && !rel.split("/").some((part) => part.startsWith("."));
+  } catch {
+    return false;
+  }
+}
+const docs = walkMd(bundle, {
+  dir: (rel) => inBundle.dir(rel) && !lstatSync(join(bundle, rel)).isSymbolicLink(),
+  doc: (rel) => inBundle.doc(rel) && localFile(join(bundle, rel)),
+});
+const indexPath = join(bundle, "index.md");
+const rootDoc = localFile(indexPath) && statSync(indexPath).isFile() ? parseDoc(bundle, "index.md") : null;
+const version = str(rootDoc?.fm, "okf_version");
 /** Last-modified date (YYYY-MM-DD) for embedded file/dir panels. */
 const isoDate = (rel: string) => (vcs.lastModified(rel) ?? nowISO()).slice(0, 10);
 
@@ -97,6 +117,7 @@ interface Node {
   title: string;
   desc: string;
   fm: Record<string, unknown>;
+  paths: Record<string, string>;
   body: string;
   x?: number;
   y?: number;
@@ -107,14 +128,17 @@ const nodes: Node[] = [];
 const edges: { s: string; t: string }[] = [];
 const ids = new Set<string>();
 
-for (const rel of walkMd(bundle, inBundle)) {
+for (const rel of docs) {
   if (reserved.has(rel.split("/").pop()!)) continue;
   const doc = parseDoc(bundle, rel);
+  const type = str(doc.fm, "type");
+  if (!type?.trim()) continue;
   const id = rel.replace(/\.md$/, "");
   ids.add(id);
   nodes.push({
     id,
-    type: str(doc.fm, "type") ?? "Unknown",
+    type,
+    paths: Object.create(null),
     title: str(doc.fm, "title") ?? id,
     desc: str(doc.fm, "description") ?? "",
     fm: doc.fm ?? {},
@@ -140,13 +164,6 @@ if (cfg.bundle.linkFields.length) {
         if (t && t !== n.id) edges.push({ s: n.id, t });
       }
 }
-const seen = new Set<string>();
-const dedupedEdges = edges.filter((e) => {
-  const k = `${e.s} ${e.t}`;
-  if (seen.has(k)) return false;
-  seen.add(k);
-  return true;
-});
 
 // --- Root + sub-bundle card sources ------------------------------------------
 // index.md files are reserved (never nodes), but the cards view renders them:
@@ -179,20 +196,20 @@ const firstSentence = (s: string) =>
     .trim();
 
 let root: RootDoc | null = null;
-if (existsSync(join(bundle, "index.md"))) {
-  const doc = parseDoc(bundle, "index.md");
+if (rootDoc) {
+  const doc = rootDoc;
   root = {
-    title: str(doc.fm, "title") ?? "",
-    desc: str(doc.fm, "description") ?? firstSentence(indexBlurb(doc.body)),
+    title: str(doc.fm, "title") || "",
+    desc: str(doc.fm, "description") || firstSentence(indexBlurb(doc.body)),
+    license: str(doc.fm, "license") || undefined,
     body: doc.body,
     links: indexLinks(doc.body, "index.md"),
   };
 }
 
 const bundles: Record<string, RootDoc> = {};
-for (const rel of walkMd(bundle, inBundle)) {
+for (const rel of docs) {
   if (!rel.endsWith("/index.md")) continue;
-  if (ids.has(rel.replace(/\.md$/, ""))) continue; // unreserved index = a node, never a dir card
   const doc = parseDoc(bundle, rel);
   const path = rel.slice(0, -"/index.md".length);
   const base = path.split("/").pop()!;
@@ -211,7 +228,7 @@ for (const rel of walkMd(bundle, inBundle)) {
 lap("graph");
 
 // --- Embed referenced source files, highlighted at generation time ----------
-// The viewer is a self-contained file:// page (no fetch), so every repo file a
+// The viewer is a self-contained file:// page (no fetch), so every bundle file a
 // concept references is bundled in, pre-highlighted by a small lexer. Not
 // tree-sitter — token-level only — but zero runtime deps and offline.
 
@@ -315,7 +332,7 @@ function addFile(rel: string, ref: string) {
   }
   if (rel.split("/").includes("..")) return;
   const abs = join(repo, rel);
-  if (!existsSync(abs) || !statSync(abs).isFile()) return;
+  if (!localFile(abs) || !statSync(abs).isFile()) return;
   const size = statSync(abs).size;
   if (size > cfg.embed.maxBytes) return;
   const text = readFileSync(abs, "utf8");
@@ -348,6 +365,8 @@ const dirs: Record<string, EmbeddedDir> = {};
 const childFiles = new Map<string, string[]>();
 const childDirs = new Map<string, Set<string>>();
 for (const f of vcs.trackedFiles()) {
+  const rel = relUnder(bundle, join(repo, f));
+  if (!rel || rel.split("/").some((part) => part.startsWith("."))) continue;
   const parts = f.split("/");
   for (let i = 0; i < parts.length - 1; i++) {
     const dir = parts.slice(0, i + 1).join("/");
@@ -383,42 +402,32 @@ function addRepoPath(rel: string, ref: string) {
 }
 
 for (const n of nodes) {
-  const res = n.fm?.resource;
-  if (typeof res === "string") addRepoPath(res, n.id);
-  // OKF v0.2 path-valued fields (§6.2, §10): computation, executor.resource,
-  // attester.resource and file-shaped sources[].resource. Resolved against the
-  // bundle first (rooted = bundle-relative; relative = doc-relative, then the
-  // spec's own bundle-root spelling), else read as a repo path like `resource`.
-  for (const value of pathFieldValues(n.fm)) {
-    const kind = pathKind(value);
-    if (kind === "url" || kind === "descriptor") continue;
-    const r = resolvePathFieldLenient(bundle, n.id + ".md", value);
-    if (r.exists && r.rel) {
-      // A concept doc is already a node — the panel links it by id, never
-      // as a second raw-file embed.
-      if (r.rel.endsWith(".md") && ids.has(r.rel.slice(0, -3))) continue;
-      addRepoPath(posix.join(cfg.bundle.dir, r.rel), n.id);
-    } else if (kind === "relative") {
-      // Outside the bundle: doc-relative into the repo (as validate resolves
-      // it), else workspace-relative like `resource`.
-      const inRepo = resolveLink(repo, posix.join(cfg.bundle.dir, n.id + ".md"), value);
-      if (inRepo && !inRepo.startsWith(cfg.bundle.dir + "/") && existsSync(join(repo, inRepo)))
-        addRepoPath(inRepo, n.id);
-      else addRepoPath(value, n.id);
-    }
+  // Resolve once on disk. The panel and footnotes use exactly these choices,
+  // including when a missing relative path must NOT fall back to the root.
+  const values = pathFieldValues(n.fm);
+  const resource = str(n.fm, "resource");
+  if (resource) values.push(resource);
+  for (const value of new Set(values)) {
+    const { rel, exists } = resolvePathFieldLenient(bundle, n.id + ".md", value, version);
+    if (!exists || !rel || !localFile(join(bundle, rel))) continue;
+    n.paths[value] = rel;
+    const t = rel.endsWith(".md") ? rel.slice(0, -3) : null;
+    if (t && ids.has(t)) {
+      if (t !== n.id) edges.push({ s: n.id, t });
+    } else addRepoPath(posix.join(cfg.bundle.dir, rel), n.id);
   }
-  for (const target of extractLinks(n.body)) {
-    if (isExternal(target)) continue;
-    if (resolveLink(bundle, n.id + ".md", target)) continue; // stays inside the bundle
-    const inRepo = resolveLink(repo, posix.join(cfg.bundle.dir, n.id + ".md"), target);
-    if (inRepo && !inRepo.startsWith(cfg.bundle.dir + "/")) addRepoPath(inRepo, n.id);
-  }
-  // Bare repo-path mentions in prose (e.g. "./src/lib/parser.py")
-  // get embedded too, so the runtime autolinker has something to open.
+  // Bare repo-path mentions are only embeddable inside the bundle (addFile).
   for (const m of n.body.matchAll(/(?:^|[\s(`])((?:\.\/)?(?:[A-Za-z0-9_.-]+\/)+[A-Za-z0-9_.-]+\.[A-Za-z0-9]{1,6})/g)) {
     addFile(m[1].replace(/^\.\//, ""), n.id);
   }
 }
+const seen = new Set<string>();
+const dedupedEdges = edges.filter((e) => {
+  const k = `${e.s}\0${e.t}`;
+  if (seen.has(k)) return false;
+  seen.add(k);
+  return true;
+});
 // --- Revision-citation outbound links ----------------------------------------
 // Provider-defined citation spans (git: `abc1234` code spans, the profile's
 // convention) become outbound forge links via vcs.commit-url-template. Every
@@ -509,7 +518,9 @@ const builtinFacet = (
   const ids: Record<string, string> = {};
   for (const n of nodes) ids[n.id] = valueOf(n.fm);
   if (!Object.values(ids).some((v) => v !== dflt)) return;
-  cfg.facets.push({ name, values: [...values], types: {}, ids, frontmatter: null, classify: null });
+  // Include the shared reader's unknown sentinel, never untrusted raw statuses.
+  const options = [...new Set([...values, ...Object.values(ids)])];
+  cfg.facets.push({ name, values: options, types: {}, ids, frontmatter: null, classify: null });
 };
 builtinFacet("status", STATUSES, statusOf, "stable");
 builtinFacet("trust", TRUST_TIERS, trustTier, "unverified");
@@ -677,7 +688,7 @@ const assemble = (totalBytes: number) => {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(displayName(cfg, repoNameFromUrl(repoUrl)))} — ${esc(cfg.display.title)}</title>
+<title>${esc(displayName(cfg, repoNameFromUrl(repoUrl), root?.title))} — ${esc(cfg.display.title)}</title>
 <style>
   /* Un-picked defaults: the "light" and "dark" stops from viz-app/themes.ts,
      inlined at build time so the pre-hydration paint can never drift. */

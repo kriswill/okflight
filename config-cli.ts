@@ -10,7 +10,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, posix, resolve } from "node:path";
-import { ACTOR_RE } from "./lib";
+import { isActor } from "./lib";
 import { createProvider, gitRoot, type VcsProvider } from "./vcs";
 import { fieldIn, isObj, normalizeVizConfig, VizConfigError, type VizConfig } from "./viz-app/config";
 
@@ -254,8 +254,8 @@ export function splitCliSections(raw: unknown): {
         asStrArr((a) => (scaffold.command = a.length ? a : null)),
       );
       field("actor", (v, path) => {
-        if (typeof v === "string" && ACTOR_RE.test(v)) scaffold.actor = v;
-        else errors.push(`${path}: expected an OKF actor — human:<id>, process:<id>, or <producer>/<version>`);
+        if (typeof v === "string" && isActor(v)) scaffold.actor = v;
+        else errors.push(`${path}: expected an OKF actor — <scheme>:<id> or <producer>/<version>`);
       });
       const entries = s["collect"];
       delete s["collect"];

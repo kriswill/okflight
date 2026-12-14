@@ -7,7 +7,7 @@
 //     first `# ` heading, used as the directory's description in its parent.
 // Everything from the first heading down is regenerated.
 
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, lstatSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { loadContext } from "./config-cli";
 import {
@@ -24,19 +24,21 @@ import {
 
 const { bundle, cfg } = loadContext();
 const bundleName = basename(cfg.viz.bundle.dir);
-const reserved = new Set(cfg.profile.reservedFiles);
+const reserved = new Set(["index.md", "log.md", ...cfg.profile.reservedFiles]);
 
 interface DirInfo {
   rel: string;
   blurb: string;
 }
 
+const segment = (s: string) =>
+  encodeURIComponent(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 function listDir(absDir: string) {
   const entries = readdirSync(absDir)
-    .filter((e) => !e.startsWith(".") && !e.startsWith("_"))
+    .filter((e) => !e.startsWith(".") && e !== "_okflight")
     .sort();
-  const dirs = entries.filter((e) => statSync(join(absDir, e)).isDirectory());
-  const mds = entries.filter((e) => e.endsWith(".md") && !reserved.has(e));
+  const dirs = entries.filter((e) => lstatSync(join(absDir, e)).isDirectory());
+  const mds = entries.filter((e) => e.endsWith(".md") && !reserved.has(e) && lstatSync(join(absDir, e)).isFile());
   return { dirs, mds };
 }
 
@@ -52,16 +54,19 @@ function genDir(relDir: string): DirInfo {
   const children = dirs.map((d) => genDir(relDir ? `${relDir}/${d}` : d));
 
   const absIndex = join(absDir, "index.md");
+  if (lstatSync(absIndex, { throwIfNoEntry: false })?.isSymbolicLink())
+    throw new Error(`Refusing linked index: ${absIndex}`);
   const { blurb, fm, fmError } = existingBlurbAndFm(absIndex);
 
-  const conceptLines = mds.map((f) => {
+  const conceptLines = mds.flatMap((f) => {
     const doc = parseDoc(bundle, relDir ? `${relDir}/${f}` : f);
+    if (!str(doc.fm, "type")?.trim()) return [];
     const title = str(doc.fm, "title") || titleFromSlug(f.replace(/\.md$/, ""));
     const desc = str(doc.fm, "description") || "";
     // Lifecycle (OKF §5.4) is liftable into the listing: a deprecated concept
     // stays listed (links and history) but says so before anyone opens it.
     const mark = statusOf(doc.fm) === "deprecated" ? " _(deprecated)_" : "";
-    return `* [${title}](${f})${mark}${desc ? ` - ${desc}` : ""}`;
+    return `* [${title}](${segment(f)})${mark}${desc ? ` - ${desc}` : ""}`;
   });
   const dirLines = children.map((c) => {
     const name = c.rel.split("/").pop()!;
@@ -69,7 +74,7 @@ function genDir(relDir: string): DirInfo {
       .split(/(?<=\.)\s/)[0]
       .replace(/\n/g, " ")
       .trim();
-    return `* [${name}](${name}/index.md)${firstSentence ? ` - ${firstSentence}` : ""}`;
+    return `* [${name}](${segment(name)}/index.md)${firstSentence ? ` - ${firstSentence}` : ""}`;
   });
 
   const isRoot = relDir === "";
@@ -83,9 +88,10 @@ function genDir(relDir: string): DirInfo {
       );
       process.exit(1);
     }
-    const rootFm: FM = fm ?? { okf_version: OKF_VERSION };
-    if (!rootFm.okf_version) rootFm.okf_version = OKF_VERSION; // never rewrites a declared version — that is `okf migrate`'s job
-    parts.push(fmToYaml(rootFm));
+    if (fm) {
+      const raw = readFileSync(absIndex, "utf8");
+      parts.push(raw.slice(0, raw.length - parseFrontmatter(raw).body.length));
+    } else if (!existsSync(absIndex) && !readdirSync(absDir).length) parts.push(fmToYaml({ okf_version: OKF_VERSION }));
   }
   parts.push(`# ${isRoot ? bundleName : relDir.split("/").pop()!}\n`);
   if (blurb) parts.push(blurb + "\n");

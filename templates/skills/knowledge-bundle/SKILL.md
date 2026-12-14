@@ -5,7 +5,7 @@ description: Maintain the {bundle}/ OKF bundle — this repo's authored knowledg
 
 # Maintaining the {bundle}/ OKF bundle
 
-`{bundle}/` is an [Open Knowledge Format v0.2](https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md)
+`{bundle}/` is an [Open Knowledge Format v0.3](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md)
 bundle: markdown concept docs with YAML frontmatter, cross-linked into a
 graph. It exists so rationale survives outside commit bodies and chat
 history — **keep it current as part of any change, not as an afterthought.**
@@ -23,7 +23,8 @@ Run as `okf <cmd>` however this repo provides it (nix devshell,
 okf scaffold  # stub concept docs from the repo sources (never overwrites)
 okf index     # regenerate index.md listings (blurbs above the first heading are preserved)
 okf validate  # conformance + link check; must exit 0 before committing
-okf migrate   # dry-run upgrade of v0.1 docs (timestamp, ## Citations) — add --write to apply
+okf migrate   # preview v0.1, v0.2 or unversioned → v0.3; review before --write
+okf validate --spec # bundle conformance alone, without profile policy
 okf viz       # regenerate {bundle}/viz.html interactive graph (gitignored)
 ```
 
@@ -108,9 +109,9 @@ Landed in commits `<hash>`.
   errors). A v0.1 `timestamp` or body `## Citations` list is a warning that
   says `okf migrate` — run it rather than hand-porting.
 - Every footnote label (`[^x]`) must match a `sources[].id` — an unmatched
-  one is an error; every timestamp is ISO-8601 with an explicit offset.
-- Links are **file-relative** (`../patterns/foo.md`) — never `/`-rooted;
-  links may escape into the repo (`../../src/...`) but must resolve.
+  one is an error; date-only timestamps mean midnight UTC; date-times require an offset.
+- The default profile prefers **file-relative** links (`../patterns/foo.md`).
+  OKF also permits bundle-root `/` links. Keep local targets inside the bundle.
 - Body section headings are **H2** (`## Context`, `## Decision`); no H1 in
   concept bodies (frontmatter `title` is the H1).
 - Never hand-edit generated `index.md` listing sections — only the blurb

@@ -151,9 +151,9 @@ const defaults = (): VizConfig => ({
   facets: [],
 });
 
-/** Header name: config override, else git-derived owner/repo, else fallback. */
-export function displayName(cfg: VizConfig, repoName: string | null): string {
-  return cfg.display.name ?? repoName ?? cfg.display.fallbackName;
+/** Header name: config override, bundle title, git-derived owner/repo, fallback. */
+export function displayName(cfg: VizConfig, repoName: string | null, title?: string): string {
+  return cfg.display.name ?? (title || repoName) ?? cfg.display.fallbackName;
 }
 
 /** Table check shared with the CLI loader (config-cli.ts) — one copy only. */

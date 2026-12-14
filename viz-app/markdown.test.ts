@@ -61,6 +61,13 @@ describe("inline rendering", () => {
     );
   });
 
+  test("rooted and percent-encoded concept links navigate from a subdirectory", () => {
+    const local = createMd({ ...ctx, byId: { "my doc": {} } });
+    for (const path of ["/my%20doc.md#intro", "../my%20doc.md"]) {
+      expect(local.mdToHtml(`[doc](${path})`, from)).toBe('<p><a href="#" data-node="my doc">doc</a></p>');
+    }
+  });
+
   test("concept link resolves to data-node", () => {
     expect(md.mdToHtml("[arch](../wiki/architecture.md)", from)).toBe(
       '<p><a href="#" data-node="wiki/architecture">arch</a></p>',
@@ -349,4 +356,19 @@ describe("footnotes — code-review follow-ups", () => {
         '<div class="footnotes"><ol><li data-fn-target="a">Arch — <a href="#" data-node="wiki/architecture">/wiki/architecture.md</a></li></ol></div>',
     );
   });
+});
+
+test("reference links navigate, code and unsupported footnotes do not", () => {
+  const html = md.mdToHtml("[Peer][p] `[Not](other.md)` Fact[^a]\n\n[p]: /wiki/architecture.md", from, {
+    sources: [{ id: "a", title: "Unsupported" }],
+  });
+  expect(html).toContain('data-node="wiki/architecture"');
+  expect(html).not.toContain('data-node="decisions/other"');
+  expect(html).not.toContain("Unsupported");
+});
+
+test("shortcut references and code labels both navigate", () => {
+  const html = md.mdToHtml("[Peer] and [`Peer`](other.md)\n\n[Peer]: /wiki/architecture.md", from);
+  expect(html).toContain('data-node="wiki/architecture"');
+  expect(html).toContain('data-node="decisions/other"><code>Peer</code></a>');
 });

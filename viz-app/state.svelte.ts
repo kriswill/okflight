@@ -4,6 +4,7 @@ import { SvelteSet } from "svelte/reactivity";
 import { nameColor } from "./color";
 import { conceptTree, neighborsWithin, treeIds, type ConceptNode, type ConceptTree, type VizModel } from "./data";
 import type { Selection } from "./hash";
+import { list } from "./okf-fields";
 import { applyThemeVars, defaultThemeIndex, SLOT_COUNT, THEMES } from "./themes";
 
 export interface Hover {
@@ -69,7 +70,7 @@ export function createVizState(model: VizModel) {
     const q = query.trim().toLowerCase();
     if (!q) return null;
     return (n: ConceptNode) => {
-      const tags = Array.isArray(n.fm.tags) ? n.fm.tags.join(" ") : "";
+      const tags = list(n.fm, "tags")?.join(" ") ?? "";
       return `${n.title} ${n.id} ${n.desc} ${n.type} ${tags}`.toLowerCase().includes(q);
     };
   });

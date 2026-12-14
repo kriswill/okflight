@@ -11,7 +11,7 @@
 // untouched except for the removed section. Run `okf index` + `okf validate`
 // afterwards. This module is the pure per-doc step; migrate.ts is the driver.
 
-import { extractCitationsSection, isPlainObject, listItemText, sourceId, str, type FM } from "./lib";
+import { extractCitationsSection, isPlainObject, listItemText, proseLines, sourceId, str, type FM } from "./lib";
 
 /** Migrate one concept doc; null when nothing changes. */
 export function migrateDoc(fm: FM, body: string, by: string): { fm: FM; body: string; notes: string[] } | null {
@@ -27,7 +27,7 @@ export function migrateDoc(fm: FM, body: string, by: string): { fm: FM; body: st
       const next: FM = {};
       for (const [k, v] of Object.entries(out)) {
         if (k === "timestamp") next.generated = ts ? { by, at: ts } : { by };
-        else next[k] = v;
+        else if (k !== "generated") next[k] = v;
       }
       out = next;
       notes.push(
@@ -47,18 +47,24 @@ export function migrateDoc(fm: FM, body: string, by: string): { fm: FM; body: st
   const cites = extractCitationsSection(body);
   let nextBody = body;
   if (cites) {
-    const existing = Array.isArray(out.sources) ? out.sources.filter(isPlainObject) : [];
-    const known = new Set(existing.map((s) => String(s.resource)));
+    const existing = Array.isArray(out.sources)
+      ? out.sources.filter(isPlainObject)
+      : isPlainObject(out.sources)
+        ? [out.sources]
+        : [];
+    const known = new Set(existing.map((s) => JSON.stringify([s.resource, s.title ?? s.resource])));
     const usedIds = new Set(existing.map((s) => String(s.id)));
     const added: FM[] = [];
     const kept: string[] = [];
+    const simple = (raw: string) => /^(?:\[[^\]]*\]\([^()<>\s]+\)|<https?:\/\/[^>\s]+>|https?:\/\/\S+)$/.test(raw);
     for (const item of cites.items) {
-      if (!item.resource) {
+      if (!item.resource || !simple(item.raw)) {
         kept.push(item.raw);
         continue;
       }
-      if (known.has(item.resource)) continue;
-      known.add(item.resource);
+      const identity = JSON.stringify([item.resource, item.title]);
+      if (known.has(identity)) continue;
+      known.add(identity);
       const base = sourceId(item.title !== item.resource ? item.title : item.resource);
       let id = base;
       for (let n = 2; usedIds.has(id); n++) id = `${base}-${n}`;
@@ -73,17 +79,19 @@ export function migrateDoc(fm: FM, body: string, by: string): { fm: FM; body: st
     }
     const lines = body.split("\n");
     const [start, end] = cites.range;
-    const moved = cites.items.filter((i) => i.resource);
-    if (kept.length && moved.length) {
-      // Linked items moved to sources: drop exactly those lines; the
-      // non-source items (revision hashes, prose) keep the heading.
-      const dropped = new Set(moved.map((i) => i.raw));
-      const keptLines = lines.filter((l, i) => !(i > start && i < end && dropped.has(listItemText(l) ?? "")));
+    const moved = cites.items.filter((i) => i.resource && simple(i.raw));
+    const dropped = new Set(moved.map((i) => i.raw));
+    const visible = proseLines(body, true);
+    const remove = (i: number) => i > start && i < end && dropped.has(listItemText(visible[i]!) ?? "");
+    const remains = lines.some((line, i) => i > start && i < end && line.trim() && !remove(i));
+    if (remains && moved.length) {
+      if (!kept.length) kept.push("additional text");
+      const keptLines = lines.filter((_, i) => !remove(i));
       nextBody = keptLines.join("\n");
       notes.push(
         `${kept.length} Citations item(s) are not sources, left in place: ${kept.map((k) => `"${k}"`).join(", ")}`,
       );
-    } else if (!kept.length && (moved.length || cites.items.length === 0)) {
+    } else if (!remains && moved.length) {
       // Nothing left to say under the heading: remove the section and the
       // blank lines around it.
       let cut = end;

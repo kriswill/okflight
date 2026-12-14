@@ -11,7 +11,16 @@ import { join, resolve, dirname, relative, isAbsolute, sep } from "node:path";
 // the FM type live in the browser-safe viz-app/okf-fields.ts so the viewer
 // derives them identically; re-exported here for the CLI modules.
 export * from "./viz-app/okf-fields";
-import { asVerifiedList, FENCE_RE, FOOTNOTE_DEF_RE, isPlainObject, obj, str, type FM } from "./viz-app/okf-fields";
+import {
+  okfTimestamp,
+  asVerifiedList,
+  FENCE_RE,
+  FOOTNOTE_DEF_RE,
+  isPlainObject,
+  obj,
+  str,
+  type FM,
+} from "./viz-app/okf-fields";
 
 /** The spec revision this tooling implements (SPEC.md §12). */
 export const OKF_VERSION = "0.3";
@@ -78,7 +87,7 @@ export function walkMd(root: string, filter?: BundleFilter): string[] {
   const out: string[] = [];
   const walk = (dir: string) => {
     for (const entry of readdirSync(dir).sort()) {
-      if (entry.startsWith(".") || entry === "_okflight") continue;
+      if (entry.startsWith(".")) continue;
       const abs = join(dir, entry);
       const rel = relUnder(root, abs)!;
       const info = lstatSync(abs);
@@ -91,10 +100,10 @@ export function walkMd(root: string, filter?: BundleFilter): string[] {
   return out.sort();
 }
 
-export function parseDoc(root: string, rel: string): ConceptDoc {
+export function parseDoc(root: string, rel: string, strict = false): ConceptDoc {
   const abs = join(root, rel);
   const raw = readFileSync(abs, "utf8");
-  const { fm, fmError, body } = parseFrontmatter(raw);
+  const { fm, fmError, body } = parseFrontmatter(raw, strict);
   return { rel, abs, fm, fmError, body, raw };
 }
 
@@ -103,7 +112,10 @@ export function parseDoc(root: string, rel: string): ConceptDoc {
  *  block, unparseable YAML, or a non-mapping document is fm: null WITH an
  *  fmError. Non-string scalars (numbers, booleans) come through typed;
  *  YAML timestamps are kept as the literal string they were written as. */
-export function parseFrontmatter(raw: string): {
+export function parseFrontmatter(
+  raw: string,
+  strict = false,
+): {
   fm: FM | null;
   fmError: string | null;
   body: string;
@@ -123,6 +135,7 @@ export function parseFrontmatter(raw: string): {
     try {
       parsed = parse(block);
     } catch (error) {
+      if (strict) throw error;
       const legacy = lenientScalars(block);
       if (legacy === block) throw error;
       parsed = parse(legacy);
@@ -131,9 +144,9 @@ export function parseFrontmatter(raw: string): {
     const msg = e instanceof Error ? e.message : String(e);
     return { fm: null, fmError: `invalid YAML — ${msg.split("\n")[0]}`, body };
   }
-  if (parsed === null || parsed === undefined) return { fm: {}, fmError: null, body };
+  if (!strict && (parsed === null || parsed === undefined)) return { fm: {}, fmError: null, body };
   if (!isPlainObject(parsed)) return { fm: null, fmError: "frontmatter must be a YAML mapping", body };
-  return { fm: coerceStringFields(parsed), fmError: null, body };
+  return { fm: strict ? parsed : coerceStringFields(parsed), fmError: null, body };
 }
 
 /** Hand-written v0.1 frontmatter (and most humans) write plain scalars
@@ -280,20 +293,9 @@ export function fmToYaml(fm: FM): string {
   return `---\n${lines.join("\n")}\n---\n`;
 }
 
-/** ISO 8601 datetime with an explicit UTC offset (§5) — or a bare date,
- *  which the v0.1 tooling emitted and the spec's examples tolerate. */
+/** OKF §5: date-only UTC or RFC 3339 date-time, shared with the viewer. */
 export function isIsoDateTime(s: unknown): boolean {
-  return (
-    typeof s === "string" &&
-    /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2}))?$/.test(s) &&
-    !Number.isNaN(Date.parse(s))
-  );
-}
-
-/** Actor convention (§7): `human:<id>`, `process:<id>`, or `<producer>/<version>`. */
-export const ACTOR_RE = /^(human:\S+|process:\S+|[^\s:/]+\/\S+)$/;
-export function isActor(s: unknown): boolean {
-  return typeof s === "string" && ACTOR_RE.test(s);
+  return okfTimestamp(s) !== null;
 }
 /** The looser shape `sources[].author` may take: any actor, or a
  *  `<kind>:<id>` tag such as the spec's own `team:ga4-docs`. */

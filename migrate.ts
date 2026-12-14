@@ -154,7 +154,7 @@ function prepare() {
       throw new Error(`${rel}: ${(e as Error).message}`);
     }
   }
-  plan("index.md", original, { ...root.fm, okf_version: OKF_VERSION }, root.body, [
+  plan("index.md", original, { ...root.fm, okf_version: OKF_VERSION }, original === null ? "# Contents\n" : root.body, [
     `okf_version ${version ?? "undeclared"} -> ${OKF_VERSION}`,
   ]);
 }

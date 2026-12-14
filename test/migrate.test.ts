@@ -194,6 +194,7 @@ describe("okf migrate (driver)", () => {
     expect(run(root, "migrate", "--write").code).toBe(0);
     expect(parseFrontmatter(get("index.md")).fm?.okf_version).toBe("0.3");
     if (index) expect(get("index.md")).toContain("# Notes\n");
+    else expect(get("index.md")).toContain("# Contents");
     expect(get("note.md")).toContain("generated:");
   });
 

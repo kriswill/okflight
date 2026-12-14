@@ -11,16 +11,7 @@ import { join, resolve, dirname, relative, isAbsolute, sep } from "node:path";
 // the FM type live in the browser-safe viz-app/okf-fields.ts so the viewer
 // derives them identically; re-exported here for the CLI modules.
 export * from "./viz-app/okf-fields";
-import {
-  okfTimestamp,
-  asVerifiedList,
-  FENCE_RE,
-  FOOTNOTE_DEF_RE,
-  isPlainObject,
-  obj,
-  str,
-  type FM,
-} from "./viz-app/okf-fields";
+import { okfTimestamp, asVerifiedList, FOOTNOTE_DEF_RE, isPlainObject, obj, str, type FM } from "./viz-app/okf-fields";
 
 /** The spec revision this tooling implements (SPEC.md §12). */
 export const OKF_VERSION = "0.3";
@@ -349,7 +340,7 @@ export function resolvePathFieldLenient(
 export function proseLines(body: string, migration = false): string[] {
   let fence = "";
   return body.split("\n").map((line) => {
-    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line.replace(/\r$/, ""));
     if (fence) {
       if (marker && marker[1]!.startsWith(fence) && !marker[2]!.trim()) fence = "";
       return "";
@@ -482,9 +473,9 @@ export function sourceId(titleOrUrl: string): string {
 /** Markdown link targets in body order (skips images and fenced code blocks). */
 export function extractLinks(body: string): string[] {
   const out: string[] = [];
-  Bun.markdown.render(body, {
+  Bun.markdown.render(body.replace(/^ {0,3}\[\^[^\]\n]+\]:/gm, ""), {
     link(text, { href }) {
-      if (href && !text.startsWith("^")) out.push(href);
+      if (href) out.push(href);
       return text;
     },
   });

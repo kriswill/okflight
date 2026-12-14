@@ -56,7 +56,7 @@ export function migrateDoc(fm: FM, body: string, by: string): { fm: FM; body: st
     const usedIds = new Set(existing.map((s) => String(s.id)));
     const added: FM[] = [];
     const kept: string[] = [];
-    const simple = (raw: string) => /^(?:\[[^\]]*\]\([^()\s]+\)|<https?:\/\/[^>\s]+>|https?:\/\/\S+)$/.test(raw);
+    const simple = (raw: string) => /^(?:\[[^\]]*\]\([^()<>\s]+\)|<https?:\/\/[^>\s]+>|https?:\/\/\S+)$/.test(raw);
     for (const item of cites.items) {
       if (!item.resource || !simple(item.raw)) {
         kept.push(item.raw);
@@ -80,19 +80,18 @@ export function migrateDoc(fm: FM, body: string, by: string): { fm: FM; body: st
     const lines = body.split("\n");
     const [start, end] = cites.range;
     const moved = cites.items.filter((i) => i.resource && simple(i.raw));
-    const prose = lines.slice(start + 1, end).some((line) => line.trim() && listItemText(line) === null);
-    if (prose && moved.length) kept.push("additional text");
-    if (kept.length && moved.length) {
-      // Linked items moved to sources: drop exactly those lines; the
-      // non-source items (revision hashes, prose) keep the heading.
-      const dropped = new Set(moved.map((i) => i.raw));
-      const visible = proseLines(body, true);
-      const keptLines = lines.filter((_, i) => !(i > start && i < end && dropped.has(listItemText(visible[i]!) ?? "")));
+    const dropped = new Set(moved.map((i) => i.raw));
+    const visible = proseLines(body, true);
+    const remove = (i: number) => i > start && i < end && dropped.has(listItemText(visible[i]!) ?? "");
+    const remains = lines.some((line, i) => i > start && i < end && line.trim() && !remove(i));
+    if (remains && moved.length) {
+      if (!kept.length) kept.push("additional text");
+      const keptLines = lines.filter((_, i) => !remove(i));
       nextBody = keptLines.join("\n");
       notes.push(
         `${kept.length} Citations item(s) are not sources, left in place: ${kept.map((k) => `"${k}"`).join(", ")}`,
       );
-    } else if (!kept.length && moved.length) {
+    } else if (!remains && moved.length) {
       // Nothing left to say under the heading: remove the section and the
       // blank lines around it.
       let cut = end;

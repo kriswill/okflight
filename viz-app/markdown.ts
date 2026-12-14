@@ -171,47 +171,46 @@ export function createMd({
       .join("");
   }
 
-  const inlineRaw = (s: string, dir: string[], refs: Map<string, string>) =>
-    esc(s)
-      .split(/(`+[^`]*`+)/g)
-      .map((part, i) =>
-        i % 2
-          ? part
-          : part
-              .replace(/(?<!!)\[([^\]\n]+)\]\[([^\]\n]*)\]/g, (raw, text, key) => {
-                const target = refs.get((key || text).toLowerCase());
-                return target ? `[${text}](${target})` : raw;
-              })
-              .replace(/&lt;(https?:\/\/(?:[^&\s]|&amp;)+)&gt;/g, '<a href="$1" target="_blank" rel="noopener">$1</a>')
-              .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
-              .replace(/(?<![\w*])\*(\S(?:[^*\n]*\S)?)\*(?![\w*])/g, "<em>$1</em>")
-              .replace(/(?<!!)\[([^\]]*)\]\(([^)\s]+)\)/g, (_m, txt, href) => {
-                const p = resolveRel(dir, href);
-                const nid = conceptOf(p);
-                if (nid) return `<a href="#" data-node="${esc(nid)}">${txt}</a>`;
-                // Index docs are reserved (never concepts): a bundle's index.md is a
-                // focus navigation; the root's is the root card ("" path). Checked
-                // BEFORE the file registry — an index that also got embedded as a
-                // repo file must still navigate, not open the raw source view.
-                if (p && p.startsWith(bundlePrefix) && (p.endsWith("/index.md") || p === bundlePrefix + "index.md")) {
-                  const bid = p === bundlePrefix + "index.md" ? "" : p.slice(bundlePrefix.length, -"/index.md".length);
-                  if (bid ? Object.hasOwn(bundles, bid) : root)
-                    return `<a href="#" data-bundle="${esc(bid)}">${txt}</a>`;
-                }
-                if (p && files[p]) return `<a href="#" data-file="${esc(p)}">${txt}</a>`;
-                if (p && dirs[p]) return `<a href="#" data-dir="${esc(p)}">${txt}</a>`;
-                if (/^https?:/.test(href)) return `<a href="${esc(href)}" target="_blank" rel="noopener">${txt}</a>`;
-                return `<a title="${esc(href)}">${txt}</a>`;
-              }),
-      )
-      .join("")
-      .replace(/`([^`]+)`/g, (_m, code) => {
+  const inlineRaw = (s: string, dir: string[], refs: Map<string, string>) => {
+    const codeSpans: string[] = [];
+    return esc(s)
+      .replace(/\x00c/g, "\uFFFDc")
+      .replace(/(`+)([^`]+)\1/g, (_, ticks, code) => {
+        codeSpans.push(code);
+        return `\x00c${codeSpans.length - 1}\x00`;
+      })
+      .replace(/(?<!!)\[([^\]\n]+)\](?:\[([^\]\n]*)\]|(?![\[(]))/g, (raw, text, key) => {
+        const target = refs.get((key || text).toLowerCase());
+        return target ? `[${text}](${target})` : raw;
+      })
+      .replace(/&lt;(https?:\/\/(?:[^&\s]|&amp;)+)&gt;/g, '<a href="$1" target="_blank" rel="noopener">$1</a>')
+      .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+      .replace(/(?<![\w*])\*(\S(?:[^*\n]*\S)?)\*(?![\w*])/g, "<em>$1</em>")
+      .replace(/(?<!!)\[([^\]]*)\]\(([^)\s]+)\)/g, (_m, txt, href) => {
+        const p = resolveRel(dir, href);
+        const nid = conceptOf(p);
+        if (nid) return `<a href="#" data-node="${esc(nid)}">${txt}</a>`;
+        // Index docs are reserved (never concepts): a bundle's index.md is a
+        // focus navigation; the root's is the root card ("" path). Checked
+        // BEFORE the file registry — an index that also got embedded as a
+        // repo file must still navigate, not open the raw source view.
+        if (p && p.startsWith(bundlePrefix) && (p.endsWith("/index.md") || p === bundlePrefix + "index.md")) {
+          const bid = p === bundlePrefix + "index.md" ? "" : p.slice(bundlePrefix.length, -"/index.md".length);
+          if (bid ? Object.hasOwn(bundles, bid) : root) return `<a href="#" data-bundle="${esc(bid)}">${txt}</a>`;
+        }
+        if (p && files[p]) return `<a href="#" data-file="${esc(p)}">${txt}</a>`;
+        if (p && dirs[p]) return `<a href="#" data-dir="${esc(p)}">${txt}</a>`;
+        if (/^https?:/.test(href)) return `<a href="${esc(href)}" target="_blank" rel="noopener">${txt}</a>`;
+        return `<a title="${esc(href)}">${txt}</a>`;
+      })
+      .replace(/\x00c(\d+)\x00/g, (_m, index) => {
+        const code = codeSpans[Number(index)]!;
         const oid = commitUrl && commits[code];
         return oid
           ? `<code><a href="${commitUrl.split("{hash}").join(oid)}" target="_blank" rel="noopener">${code}</a></code>`
           : `<code>${code}</code>`;
       });
-
+  };
   /** Footnote marks `[^id]` (OKF §5.1 per-claim attribution) -> numbered
    *  superscripts, skipping text inside code/anchor tags; `order` records
    *  first-reference order so the footnotes list numbers to match. */

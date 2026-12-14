@@ -31,6 +31,8 @@ interface DirInfo {
   blurb: string;
 }
 
+const segment = (s: string) =>
+  encodeURIComponent(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 function listDir(absDir: string) {
   const entries = readdirSync(absDir)
     .filter((e) => !e.startsWith(".") && e !== "_okflight")
@@ -64,7 +66,7 @@ function genDir(relDir: string): DirInfo {
     // Lifecycle (OKF §5.4) is liftable into the listing: a deprecated concept
     // stays listed (links and history) but says so before anyone opens it.
     const mark = statusOf(doc.fm) === "deprecated" ? " _(deprecated)_" : "";
-    return `* [${title}](${encodeURIComponent(f)})${mark}${desc ? ` - ${desc}` : ""}`;
+    return `* [${title}](${segment(f)})${mark}${desc ? ` - ${desc}` : ""}`;
   });
   const dirLines = children.map((c) => {
     const name = c.rel.split("/").pop()!;
@@ -72,7 +74,7 @@ function genDir(relDir: string): DirInfo {
       .split(/(?<=\.)\s/)[0]
       .replace(/\n/g, " ")
       .trim();
-    return `* [${name}](${encodeURIComponent(name)}/index.md)${firstSentence ? ` - ${firstSentence}` : ""}`;
+    return `* [${name}](${segment(name)}/index.md)${firstSentence ? ` - ${firstSentence}` : ""}`;
   });
 
   const isRoot = relDir === "";
@@ -89,7 +91,7 @@ function genDir(relDir: string): DirInfo {
     if (fm) {
       const raw = readFileSync(absIndex, "utf8");
       parts.push(raw.slice(0, raw.length - parseFrontmatter(raw).body.length));
-    } else if (!existsSync(absIndex) && !dirs.length && !mds.length) parts.push(fmToYaml({ okf_version: OKF_VERSION }));
+    } else if (!existsSync(absIndex) && !readdirSync(absDir).length) parts.push(fmToYaml({ okf_version: OKF_VERSION }));
   }
   parts.push(`# ${isRoot ? bundleName : relDir.split("/").pop()!}\n`);
   if (blurb) parts.push(blurb + "\n");

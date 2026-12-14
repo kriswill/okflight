@@ -524,3 +524,7 @@ describe("markdown regexes stay linear on hostile input (CodeQL js/polynomial-re
 test("reference links are edges but inline code is not", () => {
   expect(extractLinks("[Peer][p] `[Not](code.md)`\n\n[p]: /peer.md")).toEqual(["/peer.md"]);
 });
+
+test("caret labels on explicit links are not footnotes", () => {
+  expect(extractLinks("[^2](peer.md) and [^a]\n\n[^a]: note")).toEqual(["peer.md"]);
+});

@@ -286,11 +286,38 @@ describe("okf migrate (driver)", () => {
   });
   test.each(["init", "index"])("%s does not upgrade an existing index-less bundle", (cmd) => {
     const { root, get, put } = workspace();
-    put("a #b.md", "---\ntype: X\ntimestamp: 2025-01-01\n---\n");
+    put("a #b).md", "---\ntype: X\ntimestamp: 2025-01-01\n---\n");
     expect(run(root, cmd, ...(cmd === "init" ? ["--dir=kb"] : [])).code).toBe(0);
     expect(get("index.md")).not.toContain("okf_version");
-    if (cmd === "index") expect(get("index.md")).toContain("(a%20%23b.md)");
+    if (cmd === "index") expect(get("index.md")).toContain("(a%20%23b%29.md)");
     expect(run(root, "migrate", "--write").code).toBe(0);
-    expect(get("a #b.md")).toContain("generated:");
+    expect(get("a #b).md")).toContain("generated:");
+  });
+  test.each(["\n", "\r\n"])("preserve code-only bullets and bracketed destinations (%p)", (eol) => {
+    const body = [
+      "## Citations",
+      "",
+      "    - [Code](code.md)",
+      "",
+      "  ```",
+      "- [Example](example.md)",
+      "  ```",
+      "- [Guide](<guide.md>)",
+      "- [A](a.md)",
+      "",
+    ].join(eol);
+    const moved = migrateDoc({ type: "Note" }, body, BY)!;
+    expect(moved.body).toBe(body.replace(`- [A](a.md)${eol}`, ""));
+    expect(moved.fm.sources).toEqual([{ id: "a", resource: "a.md", title: "A" }]);
+    const indented = "## Citations\n\n    - [Code](code.md)\n\n- [A](a.md)\n";
+    expect(migrateDoc({ type: "Note" }, indented, BY)!.body).toContain("    - [Code](code.md)");
+  });
+  test("index does not stamp a bundle whose only concept is hidden from listings", () => {
+    const { root, put, get } = workspace();
+    rmSync(join(root, "kb/nested"), { recursive: true });
+    mkdirSync(join(root, "kb/_okflight"));
+    put("_okflight/a.md", "---\ntype: X\ntimestamp: 2025-01-01\n---\n");
+    expect(run(root, "index").code).toBe(0);
+    expect(get("index.md")).not.toContain("okf_version");
   });
 });

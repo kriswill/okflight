@@ -366,3 +366,9 @@ test("reference links navigate, code and unsupported footnotes do not", () => {
   expect(html).not.toContain('data-node="decisions/other"');
   expect(html).not.toContain("Unsupported");
 });
+
+test("shortcut references and code labels both navigate", () => {
+  const html = md.mdToHtml("[Peer] and [`Peer`](other.md)\n\n[Peer]: /wiki/architecture.md", from);
+  expect(html).toContain('data-node="wiki/architecture"');
+  expect(html).toContain('data-node="decisions/other"><code>Peer</code></a>');
+});

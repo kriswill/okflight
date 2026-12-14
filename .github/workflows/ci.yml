@@ -1,7 +1,5 @@
-# Nix CI: `nix flake check` builds the okf package and runs the unit-test
-# check, pushing everything built to the account's private FlakeHub cache
-# (pulled back by later runs, by kriswill/dotfiles CI — which consumes okf
-# as a flake input — and by the machines via `determinate-nixd login`).
+# PRs and manual runs test and format. Pushes to main only build and cache
+# the Nix package for dotfiles and other FlakeHub cache consumers.
 #
 # Both platforms dotfiles actually consumes okf on: x86_64-linux (nebula)
 # and aarch64-darwin (the Macs; macos-latest is arm64). Free on public
@@ -41,12 +39,10 @@ jobs:
 
       - uses: DeterminateSystems/flakehub-cache-action@208b5513a5ebfdf1a10edbd6024fab3b403b66da # main 2026-07
 
-      - run: nix flake check -L
+      - if: github.event_name != 'push'
+        run: nix flake check -L
 
-      # `nix flake check` builds only checks.* — packages are eval'd but
-      # "build skipped" (verified 2026-07-12: only okf-tests + the
-      # node_modules FOD landed in the cache). Build the binary explicitly
-      # so the thing consumers actually run gets cached too.
+      # Flake checks do not build the package consumed by dotfiles.
       - run: nix build .#okf -L
 
   # Formatting runs in the flake's dev shell so CI uses the same pinned bun,
@@ -55,6 +51,7 @@ jobs:
   # out CRLF, and bun fmt expects LF. Its own job, so a formatting failure
   # doesn't hide the build and test results.
   fmt:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -68,6 +65,7 @@ jobs:
   # (npm-installed okf is the supported path there). The runner checks out
   # with core.autocrlf=true, so this also covers CRLF bundles.
   windows:
+    if: github.event_name != 'push'
     runs-on: windows-latest
     timeout-minutes: 15
     steps:

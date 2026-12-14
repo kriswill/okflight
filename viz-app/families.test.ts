@@ -43,7 +43,12 @@ describe("actors and events", () => {
     expect(familyRow(ctx, bare, "verified", bare.verified)).toContain(
       '<span class="fam-chip tier-machine-confirmed">machine-confirmed</span><ul class="events"><li>',
     );
-    const list = { verified: [{ by: "process:nightly", at: "2026-06-25" }, { by: "human:k", at: "2026-06-25T09:00:00Z" }] };
+    const list = {
+      verified: [
+        { by: "process:nightly", at: "2026-06-25" },
+        { by: "human:k", at: "2026-06-25T09:00:00Z" },
+      ],
+    };
     const row = familyRow(ctx, list, "verified", list.verified);
     expect(row).toContain("tier-human-reviewed");
     expect(row.match(/<li>/g)).toHaveLength(2);

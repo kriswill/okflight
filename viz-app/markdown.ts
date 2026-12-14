@@ -230,7 +230,9 @@ export function createMd({
     const paths = (byId[fromId] as { paths?: Record<string, string> } | undefined)?.paths;
     if (paths && !Object.hasOwn(paths, value)) return null;
     const clean = value.replace(/\/$/, "");
-    const candidates = paths ? [bundlePrefix + paths[value]] : [resolveFrom(fromId, clean), bundlePrefix + clean, clean];
+    const candidates = paths
+      ? [bundlePrefix + paths[value]]
+      : [resolveFrom(fromId, clean), bundlePrefix + clean, clean];
     for (const p of candidates) {
       if (!p) continue;
       const nid = conceptOf(p);
@@ -413,7 +415,7 @@ export function createMd({
         if (res) {
           link = /^https?:\/\//.test(res)
             ? `<a href="${esc(res)}" target="_blank" rel="noopener">${esc(res)}</a>`
-            : pathLink(fromId, res) ?? `<span class="dim">${esc(res)}</span>`;
+            : (pathLink(fromId, res) ?? `<span class="dim">${esc(res)}</span>`);
         }
         return `<li data-fn-target="${esc(id)}">${text}${link ? ` — ${link}` : ""}</li>`;
       });

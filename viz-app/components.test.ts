@@ -1044,7 +1044,8 @@ describe("DetailPanel — OKF v0.2 families", () => {
     ]);
     expect(rows.status!.querySelector(".fam-chip.status-stable")!.textContent).toBe("stable");
     expect(rows.generated!.textContent).toBe("reference_agent/gemini-2.5-pro · 2026-06-28T14:00:00Z");
-    expect(rows.verified!.querySelector(".fam-chip.tier-human-reviewed")).not.toBeNull();
+    expect(rows.verified!.querySelector(".fam-chip.tier-unverified")).not.toBeNull();
+    expect(rows.verified!.textContent).toContain("not current");
     expect(rows.verified!.querySelector(".actor-human")!.textContent).toBe("humanahormati");
     expect(rows.stale_after!.querySelector(".fam-chip.stale")).not.toBeNull();
     expect(rows.parameters!.querySelector("table.params code")!.textContent).toBe("year");

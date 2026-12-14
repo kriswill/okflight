@@ -2,7 +2,7 @@
 // profile also checks concept quality and workspace policy; --strict promotes
 // its warnings. Keep structural errors separate from all quality diagnostics.
 
-import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
 import { join, posix } from "node:path";
 import { loadContext } from "./config-cli";
 import {
@@ -21,6 +21,7 @@ import {
   linkFieldValues,
   list,
   parseDoc,
+  walkMd,
   pathKind,
   resolveConceptRef,
   resolveLink,
@@ -79,7 +80,7 @@ function display(value: unknown): string {
 
 // Retain malformed single items for the shape diagnostics below.
 function entries(fm: FM, key: string): unknown[] {
-  return absent(fm[key]) ? [] : list(fm, key) ?? [fm[key]];
+  return absent(fm[key]) ? [] : (list(fm, key) ?? [fm[key]]);
 }
 
 /** Resolve a path-valued frontmatter field (§6.2) the way body links are
@@ -207,8 +208,7 @@ function checkFamilies(rel: string, fm: FM, body: string) {
   // v0.1 leftovers (§12.1) are only meaningful for legacy or unversioned bundles.
   if (declaredVersion && declaredVersion !== "0.1" && declaredVersion !== "0.2") return;
   if (!absent(fm.timestamp)) {
-    if (absent(gen))
-      warnings.push(`${rel}: 'timestamp' is superseded by generated.at in OKF v0.2 — run okf migrate`);
+    if (absent(gen)) warnings.push(`${rel}: 'timestamp' is superseded by generated.at in OKF v0.2 — run okf migrate`);
     if (typeof fm.timestamp === "string" && fm.timestamp && Number.isNaN(Date.parse(fm.timestamp)))
       warnings.push(`${rel}: timestamp '${fm.timestamp}' is not ISO-8601 parseable`);
   }
@@ -234,8 +234,7 @@ function checkComputation(rel: string, fm: FM, body: string) {
     if (!isPlainObject(p) || typeof p.name !== "string" || !p.name)
       quality.push(`${rel}: parameters[${i}] needs a name and type`);
     else {
-      if (typeof p.type !== "string" || !p.type)
-        quality.push(`${rel}: parameters[${i}].type must be a string`);
+      if (typeof p.type !== "string" || !p.type) quality.push(`${rel}: parameters[${i}].type must be a string`);
       if (!absent(p.required) && typeof p.required !== "boolean")
         quality.push(`${rel}: parameters[${i}].required must be a boolean`);
     }
@@ -243,8 +242,7 @@ function checkComputation(rel: string, fm: FM, body: string) {
   // §10.3: the computation is inline (a fence under # Computation) XOR a file.
   const fence = hasComputationFence(body);
   const file = str(fm, "computation");
-  if (!absent(fm.computation) && typeof fm.computation !== "string")
-    quality.push(`${rel}: computation must be a path`);
+  if (!absent(fm.computation) && typeof fm.computation !== "string") quality.push(`${rel}: computation must be a path`);
   else if (file) checkPathField(rel, "computation", file);
   if (!file && !fence)
     quality.push(
@@ -284,37 +282,8 @@ function hasComputationFence(body: string): boolean {
 
 // §3.2: don't follow symlinks during discovery, and include underscore names.
 // A profile may narrow the workspace scan, but not conformance at the root.
-const filter = SPEC ? null : bundleFilter(cfg.viz.bundle.include, cfg.viz.bundle.exclude);
-function markdownFiles(dir = ""): string[] {
-  const files: string[] = [];
-  for (const entry of readdirSync(join(bundle, dir), { withFileTypes: true })) {
-    if (entry.name.startsWith(".")) continue;
-    const rel = posix.join(dir, entry.name);
-    if (entry.isDirectory() && (!filter || filter.dir(rel))) files.push(...markdownFiles(rel));
-    else if (entry.isFile() && rel.endsWith(".md") && (!filter || filter.doc(rel))) files.push(rel);
-  }
-  return files;
-}
-
-// The profile parser repairs hand-written v0.1 scalars. For §11.1 check the
-// actual block instead, including a closing delimiter at EOF.
-function readDoc(rel: string): { fm: FM | null; fmError: string | null; body: string } {
-  if (!SPEC) return parseDoc(bundle, rel);
-  const raw = readFileSync(join(bundle, rel), "utf8");
-  const open = /^---\r?\n/.exec(raw);
-  if (!open) return { fm: null, fmError: null, body: raw };
-  const rest = raw.slice(open[0].length);
-  const close = /^---(?:\r?\n|$)/m.exec(rest);
-  if (!close) return { fm: null, fmError: "unterminated frontmatter block", body: raw };
-  const body = rest.slice(close.index + close[0].length);
-  try {
-    const fm = Bun.YAML.parse(rest.slice(0, close.index));
-    if (isPlainObject(fm)) return { fm, fmError: null, body };
-    return { fm: null, fmError: "frontmatter must be a YAML mapping", body };
-  } catch (e) {
-    return { fm: null, fmError: `invalid YAML — ${String(e).split("\n")[0]}`, body };
-  }
-}
+const filter = SPEC ? undefined : bundleFilter(cfg.viz.bundle.include, cfg.viz.bundle.exclude);
+const readDoc = (rel: string) => parseDoc(bundle, rel, SPEC);
 
 // The root declaration governs even concepts sorted before index.md or
 // selected by a workspace include glob that omits the index itself.
@@ -338,7 +307,7 @@ function hasSection(body: string): boolean {
   return found;
 }
 
-const files = markdownFiles().sort();
+const files = walkMd(bundle, filter);
 const docs = new Map<string, { fm: FM | null; body: string }>();
 const conceptIds = new Set<string>();
 for (const rel of files) {
@@ -383,14 +352,12 @@ const conceptsByBase = idsByBasename(conceptIds);
 for (const [rel, doc] of docs) {
   if (doc.fm) {
     for (const f of requiredFields) if (empty(doc.fm[f])) quality.push(`${rel}: empty or missing '${f}'`);
-    for (const f of recommendedFields)
-      if (empty(doc.fm[f])) warnings.push(`${rel}: missing recommended field '${f}'`);
+    for (const f of recommendedFields) if (empty(doc.fm[f])) warnings.push(`${rel}: missing recommended field '${f}'`);
     if (doc.fm.type !== undefined && typeof doc.fm.type !== "string") quality.push(`${rel}: 'type' must be a string`);
     for (const f of ["title", "description"])
       if (!absent(doc.fm[f]) && typeof doc.fm[f] !== "string") quality.push(`${rel}: '${f}' must be a string`);
     const tags = entries(doc.fm, "tags");
-    if (!tags.every((t) => typeof t === "string"))
-      quality.push(`${rel}: 'tags' must be a list of strings`);
+    if (!tags.every((t) => typeof t === "string")) quality.push(`${rel}: 'tags' must be a list of strings`);
     for (const field of linkFields) {
       const raw = doc.fm[field];
       if (
@@ -458,12 +425,16 @@ for (const start of replacements.keys()) {
   }
   if (current && chain.has(current)) {
     const path = [...chain];
-    warnings.push(`${current}: circular superseded_by: ${path.slice(path.indexOf(current)).join(" -> ")} -> ${current}`);
+    warnings.push(
+      `${current}: circular superseded_by: ${path.slice(path.indexOf(current)).join(" -> ")} -> ${current}`,
+    );
   }
 }
 
 if (sawV02Fields && declaredVersion === "0.1")
-  warnings.push("index.md: bundle declares okf_version '0.1' but concepts use v0.2 fields — run okf migrate to bump it");
+  warnings.push(
+    "index.md: bundle declares okf_version '0.1' but concepts use v0.2 fields — run okf migrate to bump it",
+  );
 
 for (const w of warnings) console.log(`${c.yellow("warn:")}  ${w}`);
 for (const e of errors) console.log(`${c.red("ERROR:")} ${e}`);

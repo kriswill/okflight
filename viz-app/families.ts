@@ -9,7 +9,16 @@
 
 import { esc } from "./markdown";
 import {
-  isAbsent, isActor, isPlainObject, isStale, list, okfTimestamp, statusOf, str, verificationSummary, type FM,
+  isAbsent,
+  isActor,
+  isPlainObject,
+  isStale,
+  list,
+  okfTimestamp,
+  statusOf,
+  str,
+  verificationSummary,
+  type FM,
 } from "./okf-fields";
 
 export interface FamilyCtx {
@@ -48,10 +57,7 @@ function rawText(value: unknown): string {
 
 /** `by · at` for one { by, at } event. */
 const eventHtml = (ctx: FamilyCtx, e: Record<string, unknown>) =>
-  [
-    e.by !== undefined ? actorHtml(e.by) : "",
-    isAbsent(e.at) ? "" : `<span class="when">${dateOr(ctx, e.at)}</span>`,
-  ]
+  [e.by !== undefined ? actorHtml(e.by) : "", isAbsent(e.at) ? "" : `<span class="when">${dateOr(ctx, e.at)}</span>`]
     .filter(Boolean)
     .join(" · ");
 
@@ -113,7 +119,9 @@ export function familyRow(ctx: FamilyCtx, fm: FM, k: string, v: unknown): string
         ? row(k, `${dateOr(ctx, v.from)} <span class="range">→</span> ${dateOr(ctx, v.to)}`)
         : row(k, genericHtml(ctx, v));
     case "sources": {
-      const sources = list(fm, k)?.filter(isPlainObject).filter((s) => str(s, "resource"));
+      const sources = list(fm, k)
+        ?.filter(isPlainObject)
+        .filter((s) => str(s, "resource"));
       if (!sources?.length) return "";
       const cols = ["id", "resource", "author", "usage_count", "last_modified"].filter((c) =>
         sources.some((s) => !isAbsent(s[c])),
@@ -145,7 +153,9 @@ export function familyRow(ctx: FamilyCtx, fm: FM, k: string, v: unknown): string
       return row(k, `<table class="sub sources"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`);
     }
     case "parameters": {
-      const parameters = list(fm, k)?.filter(isPlainObject).filter((p) => str(p, "name"));
+      const parameters = list(fm, k)
+        ?.filter(isPlainObject)
+        .filter((p) => str(p, "name"));
       if (!parameters?.length) return "";
       const body = parameters
         .map(

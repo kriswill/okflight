@@ -83,13 +83,24 @@ test("root identity reaches the page and About as text, separate from viewer not
 
 test("only typed nonreserved docs become nodes and external targets never enter the page", () => {
   expect(Object.keys(model.byId).sort()).toEqual([
-    "audit", "nested/escape", "nested/legacy", "nested/old", "nested/only", "nested/peer", "new", "source",
+    "audit",
+    "nested/escape",
+    "nested/legacy",
+    "nested/old",
+    "nested/only",
+    "nested/peer",
+    "new",
+    "source",
   ]);
   expect(html.includes("external content")).toBe(false);
   expect(Object.keys(model.files)).toEqual(["knowledge/calc.sql"]);
 });
 
-const targets = (id: string) => model.edges.filter((e) => e.s === id).map((e) => e.t).sort();
+const targets = (id: string) =>
+  model.edges
+    .filter((e) => e.s === id)
+    .map((e) => e.t)
+    .sort();
 
 test("resource creates a graph edge and navigates directly to the concept", () => {
   expect(targets("nested/only")).toEqual(["nested/peer"]);

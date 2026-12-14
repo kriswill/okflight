@@ -4,15 +4,12 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SUPPORTED_OKF_VERSIONS } from "../lib";
 
 const OKF = join(import.meta.dir, "..", "okf.ts");
 const SPEC_FIXTURE = join(import.meta.dir, "fixtures", "spec-v02");
 
 function run(cwd: string, ...args: string[]) {
-  // Exercise the command module directly until the CLI registers --spec.
-  const command = args.includes("--spec") ? [join(import.meta.dir, "..", "validate.ts")] : [OKF, "validate"];
-  const r = Bun.spawnSync([process.execPath, ...command, ...args], {
+  const r = Bun.spawnSync([process.execPath, OKF, "validate", ...args], {
     cwd,
     env: { ...process.env, NO_COLOR: "1" },
   });
@@ -190,16 +187,23 @@ describe("okf validate (OKF v0.2)", () => {
 describe("OKF v0.3 conformance vs quality", () => {
   test("--spec warns about family shapes, status, contract and broken links even with --strict", () => {
     const root = workspace({
-      "bad.md": "---\ntype: Attested Computation\nstatus: preview\nstale_after: soon\nverified: [{ by: human:k }]\nsources: [{}]\nparameters: [{ name: year }]\n---\n[bad](/gone.md)\n",
+      "bad.md":
+        "---\ntype: Attested Computation\nstatus: preview\nstale_after: soon\nverified: [{ by: human:k }]\nsources: [{}]\nparameters: [{ name: year }]\n---\n[bad](/gone.md)\n",
     });
     expect(run(root).code).toBe(1);
     const r = run(root, "--spec", "--strict");
     expect(r.code).toBe(0);
     expect(r.errors).toEqual([]);
     for (const text of [
-      "status 'preview'", "stale_after 'soon'", "verified[0].at", "sources[0].resource",
-      "parameters[0].type", "requires 'runtime'", "dangling bundle link",
-    ]) expect(r.warnings.join("\n")).toContain(text);
+      "status 'preview'",
+      "stale_after 'soon'",
+      "verified[0].at",
+      "sources[0].resource",
+      "parameters[0].type",
+      "requires 'runtime'",
+      "dangling bundle link",
+    ])
+      expect(r.warnings.join("\n")).toContain(text);
   });
 
   test("nonconcept Markdown skips profile, links and concept lookup; empty optional fields are absent", () => {
@@ -207,9 +211,13 @@ describe("OKF v0.3 conformance vs quality", () => {
       "README.md": "[not checked](/gone.md)",
       "guide.md": "---\ntitle: Read me\nstatus: x\n---\n",
       "empty.md": "---\ntype: ''\n---\n",
-      "note.md": "---\ntype: Custom\nrelated: guide\nverified: []\nsources: ''\nstale_after: null\nstatus: ''\ntags: null\n---\n",
+      "note.md":
+        "---\ntype: Custom\nrelated: guide\nverified: []\nsources: ''\nstale_after: null\nstatus: ''\ntags: null\n---\n",
     });
-    writeFileSync(join(root, "okflight.toml"), '[bundle]\ndir = "kb"\nlink-fields = ["related"]\n[vcs]\nprovider = "none"\n');
+    writeFileSync(
+      join(root, "okflight.toml"),
+      '[bundle]\ndir = "kb"\nlink-fields = ["related"]\n[vcs]\nprovider = "none"\n',
+    );
     const r = run(root);
     expect(r.code).toBe(0);
     expect(r.out).toContain("related 'guide' does not resolve to a concept");
@@ -218,15 +226,21 @@ describe("OKF v0.3 conformance vs quality", () => {
   });
 
   test("--spec rejects non-mapping or invalid raw YAML and reserved frontmatter regardless of profile", () => {
-    const root = workspace({
-      "a.md": "---\n- one\n---\n",
-      "_bad.md": "---\ntitle: invalid: scalar\n---\n",
-      "log.md": "---\ntype: Note\n---\n",
-      "sub/index.md": "---\nx-extension: true\n---\n",
-      ".ignore.md": "---\n[1]\n---\n",
-      "custom.md": "---\ntype: X\n---",
-    }, "---\nokf_version: '0.3'\nlicense: MIT\ntitle: Example\nx-extra: yes\n---\n# Contents\n");
-    writeFileSync(join(root, "okflight.toml"), '[bundle]\ndir = "kb"\n[vcs]\nprovider = "none"\n[profile]\nreserved-files = ["custom.md"]\n');
+    const root = workspace(
+      {
+        "a.md": "---\n- one\n---\n",
+        "_bad.md": "---\ntitle: invalid: scalar\n---\n",
+        "log.md": "---\ntype: Note\n---\n",
+        "sub/index.md": "---\nx-extension: true\n---\n",
+        ".ignore.md": "---\n[1]\n---\n",
+        "custom.md": "---\ntype: X\n---",
+      },
+      "---\nokf_version: '0.3'\nlicense: MIT\ntitle: Example\nx-extra: yes\n---\n# Contents\n",
+    );
+    writeFileSync(
+      join(root, "okflight.toml"),
+      '[bundle]\ndir = "kb"\n[vcs]\nprovider = "none"\n[profile]\nreserved-files = ["custom.md"]\n',
+    );
     const r = run(root, "--spec");
     expect(r.code).toBe(1);
     expect(r.errors.map((s) => s.split(": ")[1])).toEqual(["_bad.md", "a.md", "log.md", "sub/index.md"]);
@@ -281,7 +295,8 @@ describe("OKF v0.3 conformance vs quality", () => {
 
   test("singleton lists pass strict quality without nudging v0.2", () => {
     const root = workspace({
-      "a.md": "---\ntype: Attested Computation\ntitle: t\ndescription: d\nruntime: sql\nparameters: {name: n, type: integer}\ntags: 'a,b'\ngenerated: {by: human:k}\nverified: {by: process:bot, at: '2026-01-01'}\nsources: {id: x, resource: https://example.org, author: human:k}\n---\n[^x]\n\n[^x]: x\n\n# Computation\n```sql\nselect 1\n```\n",
+      "a.md":
+        "---\ntype: Attested Computation\ntitle: t\ndescription: d\nruntime: sql\nparameters: {name: n, type: integer}\ntags: 'a,b'\ngenerated: {by: human:k}\nverified: {by: process:bot, at: '2026-01-01'}\nsources: {id: x, resource: https://example.org, author: human:k}\n---\n[^x]\n\n[^x]: x\n\n# Computation\n```sql\nselect 1\n```\n",
     });
     const r = run(root, "--strict");
     expect(r.errors).toEqual([]);
@@ -289,11 +304,10 @@ describe("OKF v0.3 conformance vs quality", () => {
     expect(r.code).toBe(0);
   });
 
-  // Integration cases require the v0.3 actor and path readers in lib.ts.
-  const integration = test.skipIf(!SUPPORTED_OKF_VERSIONS.includes("0.3"));
-  integration("team and scheme actors pass strict quality in all actor fields", () => {
+  test("team and scheme actors pass strict quality in all actor fields", () => {
     const root = workspace({
-      "a.md": "---\ntype: X\ntitle: t\ndescription: d\ngenerated: {by: team:ops}\nverified: {by: service:bot, at: '2026-01-01'}\nsources: {resource: https://example.org, author: team:ops}\n---\n",
+      "a.md":
+        "---\ntype: X\ntitle: t\ndescription: d\ngenerated: {by: team:ops}\nverified: {by: service:bot, at: '2026-01-01'}\nsources: {resource: https://example.org, author: team:ops}\n---\n",
     });
     const r = run(root, "--strict");
     expect(r.errors).toEqual([]);
@@ -301,10 +315,11 @@ describe("OKF v0.3 conformance vs quality", () => {
     expect(r.code).toBe(0);
   });
 
-  integration("version is known before first concept: root fallback only through v0.2", () => {
+  test("version is known before first concept: root fallback only through v0.2", () => {
     const files = {
       "a/first.md": "---\ntype: X\nresource: data.csv\nstatus: deprecated\nsuperseded_by: target.md\n---\n",
-      "data.csv": "data", "target.md": "---\ntype: Y\n---\n",
+      "data.csv": "data",
+      "target.md": "---\ntype: Y\n---\n",
     };
     for (const version of ["0.2", "0.3"]) {
       const r = run(workspace(files, `---\nokf_version: '${version}'\n---\n# KB\n`), "--spec");

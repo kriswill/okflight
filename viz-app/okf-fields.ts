@@ -52,7 +52,8 @@ export function asVerifiedList(v: unknown): Record<string, unknown>[] {
 /** §5: require full dates or zoned date-times, not Date.parse's local-time
  *  and legacy formats. Check the calendar separately, before applying an
  *  offset: JS silently rolls e.g. February 30 into March. */
-const TIMESTAMP = /^(\d{4}-\d{2}-\d{2})(?:T((?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d)(?:\.(\d+))?(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d))?$/i;
+const TIMESTAMP =
+  /^(\d{4}-\d{2}-\d{2})(?:T((?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d)(?:\.(\d+))?(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d))?$/i;
 interface Instant {
   ms: number;
   tail: string; // RFC 3339 allows more fractional digits than Date can store.

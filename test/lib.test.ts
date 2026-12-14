@@ -189,7 +189,14 @@ describe("trust / lifecycle readers", () => {
     expect(trustTier({ type: "X" })).toBe("unverified");
     const at = "2026-06-25";
     expect(trustTier({ verified: { by: "process:nightly", at } })).toBe("machine-confirmed");
-    expect(trustTier({ verified: [{ by: "agent/1.0", at }, { by: "human:k", at }] })).toBe("human-reviewed");
+    expect(
+      trustTier({
+        verified: [
+          { by: "agent/1.0", at },
+          { by: "human:k", at },
+        ],
+      }),
+    ).toBe("human-reviewed");
     expect(trustTier({ verified: [] })).toBe("unverified");
   });
 

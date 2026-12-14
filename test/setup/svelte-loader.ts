@@ -10,6 +10,14 @@ plugin(sveltePlugin({ dev: true, css: "injected" }));
 plugin({
   name: "svelte-client-entries",
   setup(b) {
+    // Svelte 5.60+ initializes DOM operations via a side-effect import.
+    // Bun selects the server no-op. Load the browser file from its own
+    // directory so its relative imports resolve correctly.
+    b.onLoad({ filter: /svelte[\\/]src[\\/]internal[\\/]server[\\/]init-operations\.js$/ }, () => ({
+      contents: 'import "../init-operations.js";',
+      loader: "js",
+    }));
+
     // bun test resolves package exports with the "default" (server) condition
     // and has no --conditions flag; swap svelte's server entries for their
     // client siblings (same dir, so relative imports resolve identically).

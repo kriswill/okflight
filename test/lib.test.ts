@@ -187,8 +187,9 @@ describe("trust / lifecycle readers", () => {
 
   test("trustTier (§5.3)", () => {
     expect(trustTier({ type: "X" })).toBe("unverified");
-    expect(trustTier({ verified: { by: "process:nightly", at: "x" } })).toBe("machine-confirmed");
-    expect(trustTier({ verified: [{ by: "agent/1.0" }, { by: "human:k" }] })).toBe("human-reviewed");
+    const at = "2026-06-25";
+    expect(trustTier({ verified: { by: "process:nightly", at } })).toBe("machine-confirmed");
+    expect(trustTier({ verified: [{ by: "agent/1.0", at }, { by: "human:k", at }] })).toBe("human-reviewed");
     expect(trustTier({ verified: [] })).toBe("unverified");
   });
 
@@ -196,7 +197,7 @@ describe("trust / lifecycle readers", () => {
     expect(statusOf({})).toBe("stable");
     expect(statusOf({ status: "draft" })).toBe("draft");
     expect(statusOf({ status: "deprecated" })).toBe("deprecated");
-    expect(statusOf({ status: "bogus" })).toBe("stable");
+    expect(statusOf({ status: "bogus" })).toBe("unknown");
   });
 
   test("isStale is now >= stale_after (§5.5)", () => {
@@ -204,7 +205,7 @@ describe("trust / lifecycle readers", () => {
     expect(isStale(fm, new Date("2026-09-22T23:59:59Z"))).toBe(false);
     expect(isStale(fm, new Date("2026-09-23T00:00:00Z"))).toBe(true);
     expect(isStale({}, new Date())).toBe(false);
-    expect(isStale({ stale_after: "soon" }, new Date())).toBe(false);
+    expect(isStale({ stale_after: "soon" }, new Date())).toBe(true);
   });
 
   test("generatedAt falls back to the v0.1 timestamp (§13.1)", () => {
@@ -229,7 +230,7 @@ describe("trust / lifecycle readers", () => {
   test("isActor (§7)", () => {
     for (const ok of ["human:ahormati", "process:finance-nightly", "reference_agent/gemini-2.5-pro", "okflight/0.4.0"])
       expect(isActor(ok)).toBe(true);
-    for (const bad of ["ahormati", "human:", "a b/c", "team:x", ""]) expect(isActor(bad)).toBe(false);
+    for (const bad of ["ahormati", "human:", "a b/c", "team:", ""]) expect(isActor(bad)).toBe(false);
   });
 });
 

@@ -39,11 +39,11 @@ describe("actors and events", () => {
   });
 
   test("verified: bare mapping and list both get the tier chip and an event per verifier", () => {
-    const bare = { verified: { by: "process:nightly", at: "x" } };
+    const bare = { verified: { by: "process:nightly", at: "2026-06-25" } };
     expect(familyRow(ctx, bare, "verified", bare.verified)).toContain(
       '<span class="fam-chip tier-machine-confirmed">machine-confirmed</span><ul class="events"><li>',
     );
-    const list = { verified: [{ by: "process:nightly" }, { by: "human:k", at: "2026-06-25T09:00:00Z" }] };
+    const list = { verified: [{ by: "process:nightly", at: "2026-06-25" }, { by: "human:k", at: "2026-06-25T09:00:00Z" }] };
     const row = familyRow(ctx, list, "verified", list.verified);
     expect(row).toContain("tier-human-reviewed");
     expect(row.match(/<li>/g)).toHaveLength(2);
@@ -51,12 +51,45 @@ describe("actors and events", () => {
   });
 });
 
+test("history remains visible but marked not current; invalid checks are ignored", () => {
+  const html = familyRows(ctx, {
+    generated: { by: "agent/1", at: "2026-06-26" },
+    verified: [{ by: "human:old", at: "2026-06-25" }, { by: "team:new", at: "2026-06-26" }, { by: "human:missing" }],
+  });
+  expect(html).toContain("tier-machine-confirmed");
+  expect(html).toMatch(/old.*Jun 25, 2026.*not current.*new/);
+  expect(html.match(/not current/g)).toHaveLength(1);
+  expect(html).not.toContain("missing");
+  expect(actorHtml("custom:<id>")).toContain('class="kind">custom</span>&lt;id&gt;');
+});
+
+test("singleton tables, absent values and deprecated-only replacement links", () => {
+  const superseded_by = "../computations/revenue.md";
+  expect(familyRows(ctx, { superseded_by, status: "deprecated" })).toContain('data-node="computations/revenue"');
+  expect(familyRows(ctx, { superseded_by, status: null, stale_after: "", verified: [] })).toBe("");
+  const html = familyRows(ctx, { sources: { resource: "a.md" }, parameters: { name: "year", type: "integer" } });
+  expect(familyRows({ ...ctx, plain: (_, v) => JSON.stringify(v) }, { tags: "one,two" })).toContain('["one,two"]');
+  expect(html).toContain('class="sub sources"');
+  expect(html).toContain('class="sub params"');
+  expect(familyRows(ctx, { sources: [{ id: "missing" }, { resource: "a.md" }] })).not.toContain("missing");
+});
+
+test("native dates use the same panel formatter as string dates", () => {
+  const at = new Date("2026-06-25");
+  expect(familyRows(ctx, { verified: { by: "team:ops", at } })).toContain("Jun 25, 2026");
+});
+
+test("malformed deadlines show the raw value rather than a normalized date", () => {
+  expect(familyRows(ctx, { stale_after: { due: "<soon>" } })).toContain("&lt;soon&gt;");
+  expect(familyRows(ctx, { stale_after: "2026-06-25<bad>" })).toMatch(/2026-06-25&lt;bad&gt;.*malformed/);
+});
+
 describe("lifecycle", () => {
   test("status chip uses the written value; stale_after gets the badge only when past", () => {
     expect(familyRow(ctx, { status: "deprecated" }, "status", "deprecated")).toContain(
       '<span class="fam-chip status-deprecated">deprecated</span>',
     );
-    expect(familyRow(ctx, { status: "bogus" }, "status", "bogus")).toContain('status-stable">bogus</span>');
+    expect(familyRow(ctx, { status: "bogus" }, "status", "bogus")).toContain('status-unknown">bogus</span>');
     expect(familyRow(ctx, { stale_after: "2026-06-15T00:00:00Z" }, "stale_after", "2026-06-15T00:00:00Z")).toContain(
       '<span class="fam-chip stale">stale</span>',
     );
@@ -91,7 +124,7 @@ describe("provenance", () => {
       '<a href="#" data-file="kb/references/attesters/revenue.py">references/attesters/revenue.py</a>',
     );
     expect(row).toContain("<code>all queries in project X</code>");
-    expect(row).toContain('<span class="actor actor-agent">team:fpa</span>');
+    expect(row).toContain('<span class="actor actor-team"><span class="kind">team</span>fpa</span>');
     expect(row).toContain("<td>5000</td>");
     expect(row).toContain("<td>Jun 25, 2026</td>");
     expect(row).toContain('<tr class="win"><td colspan="5">window Jun 25, 2026 → Jun 25, 2026</td></tr>');

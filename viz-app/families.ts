@@ -1,4 +1,4 @@
-// Detail-panel rendering of a concept's frontmatter, OKF v0.2-aware: the
+// Detail-panel rendering of a concept's frontmatter, OKF v0.3-aware: the
 // trust, lifecycle, provenance and computation families (SPEC §5, §10) get
 // purpose-built rows — actors and dates, a trust-tier chip, a stale badge,
 // a sources table, a parameters table, path links — and anything else
@@ -8,7 +8,9 @@
 // the data-* anchors exactly as it does for the body.
 
 import { esc } from "./markdown";
-import { asVerifiedList, isPlainObject, isStale, statusOf, trustTier, type FM } from "./okf-fields";
+import {
+  isAbsent, isActor, isPlainObject, isStale, list, okfTimestamp, statusOf, str, verificationSummary, type FM,
+} from "./okf-fields";
 
 export interface FamilyCtx {
   /** Humanized date per display.date-format, or null when not a date. */
@@ -21,23 +23,34 @@ export interface FamilyCtx {
   now?: Date;
 }
 
-const ACTOR_KIND: Record<string, string> = { human: "human", process: "process" };
-
-/** An actor (§7) as a small kind-tagged span. */
+/** An actor (§7) as a small kind-tagged span. Keep custom schemes out of CSS. */
 export function actorHtml(v: unknown): string {
   if (typeof v !== "string") return esc(String(v));
-  const m = /^(human|process):(.+)$/.exec(v);
-  if (m) return `<span class="actor actor-${ACTOR_KIND[m[1]!]}"><span class="kind">${m[1]}</span>${esc(m[2]!)}</span>`;
+  const m = /^([^:/]+):(.+)$/.exec(v);
+  if (m && isActor(v)) {
+    const scheme = m[1]!;
+    const kind = ["human", "team", "process"].includes(scheme) ? scheme : "other";
+    return `<span class="actor actor-${kind}"><span class="kind">${esc(scheme)}</span>${esc(m[2]!)}</span>`;
+  }
   return `<span class="actor actor-agent">${esc(v)}</span>`;
 }
 
-const dateOr = (ctx: FamilyCtx, v: unknown) => (v === undefined ? "" : esc(ctx.fmtDate(v) ?? String(v)));
+function dateOr(ctx: FamilyCtx, v: unknown): string {
+  if (isAbsent(v)) return "";
+  const value = v instanceof Date && okfTimestamp(v) !== null ? v.toISOString() : v;
+  return esc(ctx.fmtDate(value) ?? String(value));
+}
+
+/** Preserve unknown status and malformed deadline values without formatting them as dates. */
+function rawText(value: unknown): string {
+  return isPlainObject(value) || Array.isArray(value) ? JSON.stringify(value) : String(value);
+}
 
 /** `by · at` for one { by, at } event. */
 const eventHtml = (ctx: FamilyCtx, e: Record<string, unknown>) =>
   [
     e.by !== undefined ? actorHtml(e.by) : "",
-    e.at !== undefined ? `<span class="when">${dateOr(ctx, e.at)}</span>` : "",
+    isAbsent(e.at) ? "" : `<span class="when">${dateOr(ctx, e.at)}</span>`,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -72,21 +85,26 @@ const chip = (cls: string, text: string) => `<span class="fam-chip ${cls}">${esc
 /** One frontmatter key -> table row HTML (`<tr>…</tr>`), or "" to skip. */
 export function familyRow(ctx: FamilyCtx, fm: FM, k: string, v: unknown): string {
   const row = (label: string, html: string) => `<tr><td>${esc(label)}</td><td>${html}</td></tr>`;
+  if (isAbsent(v)) return "";
   switch (k) {
+    case "tags":
+      return row(k, ctx.plain(k, list(fm, k)));
     case "generated":
-      return isPlainObject(v) ? row(k, eventHtml(ctx, v)) : row(k, genericHtml(ctx, v));
+      return isPlainObject(v) && isActor(v.by) ? row(k, eventHtml(ctx, v)) : "";
     case "verified": {
-      const entries = asVerifiedList(v);
-      if (!entries.length) return row(k, genericHtml(ctx, v));
-      const tier = trustTier(fm);
-      const items = entries.map((e) => `<li>${eventHtml(ctx, e)}</li>`).join("");
+      const { events, tier } = verificationSummary(fm);
+      if (!events.length) return "";
+      const items = events
+        .map(({ event, current }) => `<li>${eventHtml(ctx, event)}${current ? "" : " (not current)"}</li>`)
+        .join("");
       return row(k, `${chip(`tier-${tier}`, tier)}<ul class="events">${items}</ul>`);
     }
-    case "status": {
-      const s = statusOf(fm);
-      return row(k, chip(`status-${s}`, typeof v === "string" ? v : s));
-    }
+    case "status":
+      return row(k, chip(`status-${statusOf(fm)}`, rawText(v)));
+    case "superseded_by":
+      return statusOf(fm) === "deprecated" && typeof v === "string" ? row(k, pathHtml(ctx, v)) : "";
     case "stale_after": {
+      if (okfTimestamp(v) === null) return row(k, `${esc(rawText(v))} ${chip("stale", "malformed")}`);
       const stale = isStale(fm, ctx.now);
       return row(k, `${dateOr(ctx, v)}${stale ? " " + chip("stale", "stale") : ""}`);
     }
@@ -95,14 +113,16 @@ export function familyRow(ctx: FamilyCtx, fm: FM, k: string, v: unknown): string
         ? row(k, `${dateOr(ctx, v.from)} <span class="range">→</span> ${dateOr(ctx, v.to)}`)
         : row(k, genericHtml(ctx, v));
     case "sources": {
-      if (!Array.isArray(v) || !v.every(isPlainObject)) return row(k, genericHtml(ctx, v));
+      const sources = list(fm, k)?.filter(isPlainObject).filter((s) => str(s, "resource"));
+      if (!sources?.length) return "";
       const cols = ["id", "resource", "author", "usage_count", "last_modified"].filter((c) =>
-        v.some((s) => s[c] !== undefined),
+        sources.some((s) => !isAbsent(s[c])),
       );
       const head = cols.map((c) => `<th>${esc(c === "usage_count" ? "usage" : c)}</th>`).join("");
-      const body = v
+      const body = sources
         .map((s) => {
           const cells = cols.map((c) => {
+            if (isAbsent(s[c])) return "<td></td>";
             if (c === "resource") {
               const label = typeof s.title === "string" && s.title ? esc(s.title) : null;
               const link = pathHtml(ctx, s.resource);
@@ -111,10 +131,10 @@ export function familyRow(ctx: FamilyCtx, fm: FM, k: string, v: unknown): string
               return `<td>${label && html === link && !/<a /.test(link) ? `${label} <span class="dim">${link}</span>` : html}</td>`;
             }
             if (c === "last_modified") return `<td>${dateOr(ctx, s[c])}</td>`;
-            if (c === "author") return `<td>${s[c] === undefined ? "" : actorHtml(s[c])}</td>`;
-            if (c === "id")
-              return `<td><code id="src-${esc(String(s.id ?? ""))}">${esc(s.id === undefined ? "" : String(s.id))}</code></td>`;
-            return `<td>${s[c] === undefined ? "" : esc(String(s[c]))}</td>`;
+            if (c === "author") return `<td>${actorHtml(s[c])}</td>`;
+            const text = esc(String(s[c]));
+            if (c === "id") return `<td><code id="src-${text}">${text}</code></td>`;
+            return `<td>${text}</td>`;
           });
           const win = isPlainObject(s.usage_window)
             ? `<tr class="win"><td colspan="${cols.length}">window ${dateOr(ctx, s.usage_window.from)} → ${dateOr(ctx, s.usage_window.to)}</td></tr>`
@@ -125,8 +145,9 @@ export function familyRow(ctx: FamilyCtx, fm: FM, k: string, v: unknown): string
       return row(k, `<table class="sub sources"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`);
     }
     case "parameters": {
-      if (!Array.isArray(v) || !v.every(isPlainObject)) return row(k, genericHtml(ctx, v));
-      const body = v
+      const parameters = list(fm, k)?.filter(isPlainObject).filter((p) => str(p, "name"));
+      if (!parameters?.length) return "";
+      const body = parameters
         .map(
           (p) =>
             `<tr><td><code>${esc(String(p.name ?? ""))}</code></td><td>${esc(String(p.type ?? ""))}</td><td>${p.required === true ? "required" : p.required === false ? "optional" : ""}</td></tr>`,

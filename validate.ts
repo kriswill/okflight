@@ -206,7 +206,7 @@ function checkFamilies(rel: string, fm: FM, body: string) {
     if (!(label in defs)) warnings.push(`${rel}: footnote [^${label}] has no definition line`);
   }
   // v0.1 leftovers (§12.1) are only meaningful for legacy or unversioned bundles.
-  if (declaredVersion && declaredVersion !== "0.1" && declaredVersion !== "0.2") return;
+  if (declaredVersion && declaredVersion !== "0.1") return;
   if (!absent(fm.timestamp)) {
     if (absent(gen)) warnings.push(`${rel}: 'timestamp' is superseded by generated.at in OKF v0.2 — run okf migrate`);
     if (typeof fm.timestamp === "string" && fm.timestamp && Number.isNaN(Date.parse(fm.timestamp)))

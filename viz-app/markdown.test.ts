@@ -357,3 +357,12 @@ describe("footnotes — code-review follow-ups", () => {
     );
   });
 });
+
+test("reference links navigate, code and unsupported footnotes do not", () => {
+  const html = md.mdToHtml("[Peer][p] `[Not](other.md)` Fact[^a]\n\n[p]: /wiki/architecture.md", from, {
+    sources: [{ id: "a", title: "Unsupported" }],
+  });
+  expect(html).toContain('data-node="wiki/architecture"');
+  expect(html).not.toContain('data-node="decisions/other"');
+  expect(html).not.toContain("Unsupported");
+});

@@ -44,6 +44,7 @@ function paths(fm: FM, rel: string, notes: string[]) {
   }
   rootField(fm, "resource");
   rootField(fm, "computation");
+  if (fm.status === "deprecated") rootField(fm, "superseded_by");
   for (const key of ["executor", "attester"]) rootField(fm[key], "resource");
   for (const source of Array.isArray(fm.sources) ? fm.sources : [fm.sources]) rootField(source, "resource");
 }
@@ -123,18 +124,32 @@ function prepare() {
   const root = parseFrontmatter(original ?? "");
   if (root.fmError) throw new Error(`index.md: ${root.fmError}`);
   const version = root.fm?.okf_version;
+  // A numeric YAML scalar loses trailing zeroes: 0.10 must never become 0.1.
+  if (version !== undefined && original) {
+    const node = parseDocument(
+      original
+        .slice(0, original.length - root.body.length)
+        .trimEnd()
+        .slice(0, -3),
+    ).get("okf_version", true);
+    if (!isScalar(node) || node.source !== version)
+      throw new Error("ambiguous okf_version; quote an exact supported version");
+  }
   if (version !== undefined && (typeof version !== "string" || !SUPPORTED_OKF_VERSIONS.includes(version)))
     throw new Error(`unsupported okf_version '${String(version)}'; refusing to change this bundle`);
   if (version === OKF_VERSION) return;
   const filter = bundleFilter(cfg.viz.bundle.include, cfg.viz.bundle.exclude);
-  for (const rel of walkMd(bundle, filter)) {
-    if (reserved.has(rel.split("/").pop()!)) continue;
+  for (const rel of walkMd(bundle)) {
+    const base = rel.split("/").pop()!;
+    if (base === "index.md" || base === "log.md") continue;
     try {
       const raw = readFileSync(join(bundle, rel), "utf8");
       const { fm, fmError, body } = parseFrontmatter(raw);
       if (fmError) throw new Error(fmError);
       if (!fm || !str(fm, "type")?.trim()) continue;
       const next = structuredClone(fm);
+      if (version !== "0.2" && next.timestamp != null && typeof next.timestamp !== "string")
+        throw new Error("invalid timestamp field");
       if (version !== "0.2" && next.timestamp !== undefined && next.generated != null && !isPlainObject(next.generated))
         throw new Error("invalid generated field");
       const migrated = version === "0.2" ? null : migrateDoc(next, body, actor);
@@ -149,6 +164,8 @@ function prepare() {
         throw new Error("invalid sources field");
       const notes = migrated?.notes ?? [];
       paths(after, rel, notes);
+      if (notes.length && (!filter.doc(rel) || reserved.has(base)))
+        throw new Error("excluded concept needs migration; review bundle filters before upgrading");
       if (notes.length) plan(rel, raw, after, migrated?.body ?? body, notes);
     } catch (e) {
       throw new Error(`${rel}: ${(e as Error).message}`);

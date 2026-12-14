@@ -171,34 +171,45 @@ export function createMd({
       .join("");
   }
 
-  const inlineRaw = (s: string, dir: string[]) =>
+  const inlineRaw = (s: string, dir: string[], refs: Map<string, string>) =>
     esc(s)
-      .replace(/&lt;(https?:\/\/(?:[^&\s]|&amp;)+)&gt;/g, '<a href="$1" target="_blank" rel="noopener">$1</a>')
+      .split(/(`+[^`]*`+)/g)
+      .map((part, i) =>
+        i % 2
+          ? part
+          : part
+              .replace(/(?<!!)\[([^\]\n]+)\]\[([^\]\n]*)\]/g, (raw, text, key) => {
+                const target = refs.get((key || text).toLowerCase());
+                return target ? `[${text}](${target})` : raw;
+              })
+              .replace(/&lt;(https?:\/\/(?:[^&\s]|&amp;)+)&gt;/g, '<a href="$1" target="_blank" rel="noopener">$1</a>')
+              .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+              .replace(/(?<![\w*])\*(\S(?:[^*\n]*\S)?)\*(?![\w*])/g, "<em>$1</em>")
+              .replace(/(?<!!)\[([^\]]*)\]\(([^)\s]+)\)/g, (_m, txt, href) => {
+                const p = resolveRel(dir, href);
+                const nid = conceptOf(p);
+                if (nid) return `<a href="#" data-node="${esc(nid)}">${txt}</a>`;
+                // Index docs are reserved (never concepts): a bundle's index.md is a
+                // focus navigation; the root's is the root card ("" path). Checked
+                // BEFORE the file registry — an index that also got embedded as a
+                // repo file must still navigate, not open the raw source view.
+                if (p && p.startsWith(bundlePrefix) && (p.endsWith("/index.md") || p === bundlePrefix + "index.md")) {
+                  const bid = p === bundlePrefix + "index.md" ? "" : p.slice(bundlePrefix.length, -"/index.md".length);
+                  if (bid ? Object.hasOwn(bundles, bid) : root)
+                    return `<a href="#" data-bundle="${esc(bid)}">${txt}</a>`;
+                }
+                if (p && files[p]) return `<a href="#" data-file="${esc(p)}">${txt}</a>`;
+                if (p && dirs[p]) return `<a href="#" data-dir="${esc(p)}">${txt}</a>`;
+                if (/^https?:/.test(href)) return `<a href="${esc(href)}" target="_blank" rel="noopener">${txt}</a>`;
+                return `<a title="${esc(href)}">${txt}</a>`;
+              }),
+      )
+      .join("")
       .replace(/`([^`]+)`/g, (_m, code) => {
-        // Verified revision citations (`abc1234`) link out to the forge.
         const oid = commitUrl && commits[code];
         return oid
           ? `<code><a href="${commitUrl.split("{hash}").join(oid)}" target="_blank" rel="noopener">${code}</a></code>`
           : `<code>${code}</code>`;
-      })
-      .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
-      .replace(/(?<![\w*])\*(\S(?:[^*\n]*\S)?)\*(?![\w*])/g, "<em>$1</em>")
-      .replace(/(?<!!)\[([^\]]*)\]\(([^)\s]+)\)/g, (_m, txt, href) => {
-        const p = resolveRel(dir, href);
-        const nid = conceptOf(p);
-        if (nid) return `<a href="#" data-node="${esc(nid)}">${txt}</a>`;
-        // Index docs are reserved (never concepts): a bundle's index.md is a
-        // focus navigation; the root's is the root card ("" path). Checked
-        // BEFORE the file registry — an index that also got embedded as a
-        // repo file must still navigate, not open the raw source view.
-        if (p && p.startsWith(bundlePrefix) && (p.endsWith("/index.md") || p === bundlePrefix + "index.md")) {
-          const bid = p === bundlePrefix + "index.md" ? "" : p.slice(bundlePrefix.length, -"/index.md".length);
-          if (bid ? Object.hasOwn(bundles, bid) : root) return `<a href="#" data-bundle="${esc(bid)}">${txt}</a>`;
-        }
-        if (p && files[p]) return `<a href="#" data-file="${esc(p)}">${txt}</a>`;
-        if (p && dirs[p]) return `<a href="#" data-dir="${esc(p)}">${txt}</a>`;
-        if (/^https?:/.test(href)) return `<a href="${esc(href)}" target="_blank" rel="noopener">${txt}</a>`;
-        return `<a title="${esc(href)}">${txt}</a>`;
       });
 
   /** Footnote marks `[^id]` (OKF §5.1 per-claim attribution) -> numbered
@@ -245,13 +256,14 @@ export function createMd({
 
   function render(md: string, dir: string[], sources: Record<string, unknown>[] = [], fromId = ""): string {
     const fnOrder: string[] = [];
+    const refs = new Map<string, string>();
     const inline = (s: string) => {
       const html = math
         ? (() => {
             const spans: string[] = [];
-            return restoreMath(autolinkPaths(inlineRaw(extractMath(s, spans), dir)), spans);
+            return restoreMath(autolinkPaths(inlineRaw(extractMath(s, spans), dir, refs)), spans);
           })()
-        : autolinkPaths(inlineRaw(s, dir));
+        : autolinkPaths(inlineRaw(s, dir, refs));
       return footnoteMarks(html, fnOrder);
     };
     // Footnote definitions (`[^id]: text`) are lifted out of the flow and
@@ -263,6 +275,12 @@ export function createMd({
     for (const line of md.split("\n")) {
       if (FENCE_RE.test(line)) scanFence = !scanFence;
       const m = !scanFence && FOOTNOTE_DEF_RE.exec(line);
+      const def = !scanFence && /^ {0,3}\[([^\]^]+)\]:\s*<?([^>\s]+)>?\s*$/.exec(line);
+      if (def) {
+        const key = esc(def[1]).toLowerCase();
+        if (!refs.has(key)) refs.set(key, esc(def[2]));
+        continue;
+      }
       if (m) fnDefs[m[1]!] = m[2]!.trim();
       else lines.push(line);
     }
@@ -403,7 +421,7 @@ export function createMd({
     const noted = [...fnOrder, ...Object.keys(fnDefs).filter((id) => !fnOrder.includes(id))];
     if (noted.length) {
       const items = noted.map((id) => {
-        const src = sources.find((s) => s.id === id);
+        const src = sources.find((s) => s.id === id && typeof s.resource === "string" && s.resource);
         const res = src && typeof src.resource === "string" ? src.resource : null;
         const text =
           fnDefs[id] !== undefined

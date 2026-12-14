@@ -27,7 +27,7 @@ export function migrateDoc(fm: FM, body: string, by: string): { fm: FM; body: st
       const next: FM = {};
       for (const [k, v] of Object.entries(out)) {
         if (k === "timestamp") next.generated = ts ? { by, at: ts } : { by };
-        else next[k] = v;
+        else if (k !== "generated") next[k] = v;
       }
       out = next;
       notes.push(
@@ -52,7 +52,7 @@ export function migrateDoc(fm: FM, body: string, by: string): { fm: FM; body: st
       : isPlainObject(out.sources)
         ? [out.sources]
         : [];
-    const known = new Set(existing.map((s) => String(s.resource)));
+    const known = new Set(existing.map((s) => JSON.stringify([s.resource, s.title ?? s.resource])));
     const usedIds = new Set(existing.map((s) => String(s.id)));
     const added: FM[] = [];
     const kept: string[] = [];
@@ -62,8 +62,9 @@ export function migrateDoc(fm: FM, body: string, by: string): { fm: FM; body: st
         kept.push(item.raw);
         continue;
       }
-      if (known.has(item.resource)) continue;
-      known.add(item.resource);
+      const identity = JSON.stringify([item.resource, item.title]);
+      if (known.has(identity)) continue;
+      known.add(identity);
       const base = sourceId(item.title !== item.resource ? item.title : item.resource);
       let id = base;
       for (let n = 2; usedIds.has(id); n++) id = `${base}-${n}`;
@@ -85,7 +86,7 @@ export function migrateDoc(fm: FM, body: string, by: string): { fm: FM; body: st
       // Linked items moved to sources: drop exactly those lines; the
       // non-source items (revision hashes, prose) keep the heading.
       const dropped = new Set(moved.map((i) => i.raw));
-      const visible = proseLines(body);
+      const visible = proseLines(body, true);
       const keptLines = lines.filter((_, i) => !(i > start && i < end && dropped.has(listItemText(visible[i]!) ?? "")));
       nextBody = keptLines.join("\n");
       notes.push(

@@ -8,6 +8,7 @@ import {
   bundleFilter,
   extractCitationsSection,
   extractFootnoteDefs,
+  extractLinks,
   firstHeading,
   extractFootnoteRefs,
   fmToYaml,
@@ -518,4 +519,8 @@ describe("markdown regexes stay linear on hostile input (CodeQL js/polynomial-re
     ]);
     expect(timed(() => sourceId("-".repeat(big) + "x"))).toBe("x");
   });
+});
+
+test("reference links are edges but inline code is not", () => {
+  expect(extractLinks("[Peer][p] `[Not](code.md)`\n\n[p]: /peer.md")).toEqual(["/peer.md"]);
 });

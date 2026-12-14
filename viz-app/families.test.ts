@@ -194,3 +194,8 @@ describe("fallbacks", () => {
     ]);
   });
 });
+
+test("incomplete parameter entries do not render", () => {
+  const fm = { parameters: { name: "year" } };
+  expect(familyRow(ctx, fm, "parameters", fm.parameters)).toBe("");
+});

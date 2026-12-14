@@ -244,4 +244,53 @@ describe("okf migrate (driver)", () => {
     expect(get("a.md")).toBe(old);
     expect(get("index.md")).toBe(index);
   });
+  test.each(["0.10", "0.20", "1e-1"])("never normalize version %s into a supported version", (version) => {
+    const index = `---\nokf_version: ${version}\n---\n# Intro\n`;
+    const { root, get } = workspace(index);
+    expect(run(root, "migrate", "--write").code).toBe(1);
+    expect(get("index.md")).toBe(index);
+  });
+  test("null generated never overwrites timestamp and malformed timestamps stop preflight", () => {
+    const { root, get, put } = workspace();
+    put("a.md", "---\ntype: X\ntimestamp: 2025-01-01\ngenerated: null\n---\n");
+    put("b.md", "---\ntype: X\ntimestamp: [yesterday]\n---\n");
+    expect(run(root, "migrate", "--write").code).toBe(1);
+    put("b.md", "other");
+    expect(run(root, "migrate", "--write").code).toBe(0);
+    expect(parseFrontmatter(get("a.md")).fm?.generated).toMatchObject({ at: "2025-01-01" });
+  });
+  test("citations preserve parentheses, alternate titles and indented code", () => {
+    const code = "  ````\n- [Example](a.md)\n  ```\n- [Still code](a.md)\n  ````\n\n    - [Code](b.md)\n";
+    const m = migrateDoc(
+      { type: "X" },
+      "## Citations\n- <https://example.org/A_(B)>\n- [A](a.md)\n- [B](a.md)\n" + code,
+      BY,
+    )!;
+    expect(m.body).toContain(code);
+    expect(m.fm.sources).toMatchObject([{ resource: "https://example.org/A_(B)" }, { title: "A" }, { title: "B" }]);
+  });
+  test("excluded legacy targets block the global stamp until explicitly included", () => {
+    const index = "---\nokf_version: 0.2\n---\n# Intro\n";
+    const { root, get, put } = workspace(index);
+    put("target.md", "---\ntype: Note\n---\n");
+    put("nested/old.md", "---\ntype: Note\nstatus: deprecated\nsuperseded_by: target.md\n---\n");
+    writeFileSync(
+      join(root, "okflight.toml"),
+      '[bundle]\ndir = "kb"\nexclude = ["nested/**"]\n[vcs]\nprovider = "none"\n',
+    );
+    expect(run(root, "migrate", "--write").code).toBe(1);
+    expect(get("index.md")).toBe(index);
+    writeFileSync(join(root, "okflight.toml"), '[bundle]\ndir = "kb"\n[vcs]\nprovider = "none"\n');
+    expect(run(root, "migrate", "--write").code).toBe(0);
+    expect(parseFrontmatter(get("nested/old.md")).fm?.superseded_by).toBe("/target.md");
+  });
+  test.each(["init", "index"])("%s does not upgrade an existing index-less bundle", (cmd) => {
+    const { root, get, put } = workspace();
+    put("a #b.md", "---\ntype: X\ntimestamp: 2025-01-01\n---\n");
+    expect(run(root, cmd, ...(cmd === "init" ? ["--dir=kb"] : [])).code).toBe(0);
+    expect(get("index.md")).not.toContain("okf_version");
+    if (cmd === "index") expect(get("index.md")).toContain("(a%20%23b.md)");
+    expect(run(root, "migrate", "--write").code).toBe(0);
+    expect(get("a #b.md")).toContain("generated:");
+  });
 });

@@ -346,14 +346,19 @@ export function resolvePathFieldLenient(
 
 /** Lines of a markdown body with fenced code blocks blanked (kept as empty
  *  strings so line indices survive). */
-export function proseLines(body: string): string[] {
-  let inFence = false;
+export function proseLines(body: string, migration = false): string[] {
+  let fence = "";
   return body.split("\n").map((line) => {
-    if (FENCE_RE.test(line)) {
-      inFence = !inFence;
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fence) {
+      if (marker && marker[1]!.startsWith(fence) && !marker[2]!.trim()) fence = "";
       return "";
     }
-    return inFence ? "" : line;
+    if (marker) {
+      fence = marker[1]!;
+      return "";
+    }
+    return migration && /^(?: {4}|\t)/.test(line) ? "" : line;
   });
 }
 
@@ -409,7 +414,7 @@ export interface CitationItem {
  *  (heading through the last item), for removal by migrate. */
 export function extractCitationsSection(body: string): { items: CitationItem[]; range: [number, number] } | null {
   const lines = body.split("\n");
-  const prose = proseLines(body);
+  const prose = proseLines(body, true);
   const start = prose.findIndex((l) => /^#{1,6}\s+Citations\s*$/i.test(l));
   if (start === -1) return null;
   let end = start + 1;
@@ -427,6 +432,12 @@ export function extractCitationsSection(body: string): { items: CitationItem[]; 
     // a `[`, so each start position's attempt ends at the next one and the
     // whole scan stays linear.
     const link = /\[([^[\]]*)\]\(([^[)\s]+)(?:\s+"[^"[]*")?\)/.exec(raw);
+    const url = /^(?:<(https?:\/\/[^>\s]+)>|(https?:\/\/\S+))$/.exec(raw);
+    if (url) {
+      const resource = url[1] ?? url[2]!;
+      items.push({ resource, title: resource, raw });
+      continue;
+    }
     const bare = link ? null : /<?(https?:\/\/[^\s>)]+)>?/.exec(raw);
     const label = (prefix: string, text: string) => {
       const pre = trimSepEnd(prefix).trim();
@@ -471,15 +482,12 @@ export function sourceId(titleOrUrl: string): string {
 /** Markdown link targets in body order (skips images and fenced code blocks). */
 export function extractLinks(body: string): string[] {
   const out: string[] = [];
-  let inFence = false;
-  for (const line of body.split("\n")) {
-    if (/^\s*(```|~~~)/.test(line)) {
-      inFence = !inFence;
-      continue;
-    }
-    if (inFence) continue;
-    for (const m of line.matchAll(/(?<!!)\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) out.push(m[1]);
-  }
+  Bun.markdown.render(body, {
+    link(text, { href }) {
+      if (href && !text.startsWith("^")) out.push(href);
+      return text;
+    },
+  });
   return out;
 }
 

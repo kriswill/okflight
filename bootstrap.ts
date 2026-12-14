@@ -4,7 +4,7 @@
 // Neither command loads the workspace context — they must work where none
 // exists yet.
 
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { OKF_VERSION } from "./lib";
 
@@ -80,11 +80,9 @@ ${scaffoldSection}
 `;
 }
 
-export const starterIndex = (dir: string): string => `---
-okf_version: '${OKF_VERSION}'
----
-
-# ${basename(dir)}
+export const starterIndex = (
+  dir: string,
+): string => `${existsSync(dir) && readdirSync(dir).length ? "" : `---\nokf_version: '${OKF_VERSION}'\n---\n\n`}# ${basename(dir)}
 
 Describe this bundle here — the blurb above the first heading is
 hand-maintained and survives \`okf index\` regeneration.

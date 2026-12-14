@@ -155,7 +155,7 @@ export function familyRow(ctx: FamilyCtx, fm: FM, k: string, v: unknown): string
     case "parameters": {
       const parameters = list(fm, k)
         ?.filter(isPlainObject)
-        .filter((p) => str(p, "name"));
+        .filter((p) => str(p, "name") && str(p, "type"));
       if (!parameters?.length) return "";
       const body = parameters
         .map(

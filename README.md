@@ -105,7 +105,7 @@ okf validate                # also enforce workspace quality policy
 
 `migrate` accepts v0.1, v0.2 and unversioned bundles. For v0.1 and
 unversioned documents it converts `timestamp` to `generated` and moves
-linked citation items into `sources`. Set `--actor=human:your-id` to
+simple linked citation items into `sources`. Set `--actor=human:your-id` to
 identify the original author where appropriate; otherwise `[scaffold] actor`
 or `okflight/<version>` supplies `generated.by`. Review unversioned bundles
 carefully if `Citations` is an ordinary heading rather than legacy metadata.
@@ -114,7 +114,9 @@ Paths resolve relative to the document first. If an old path worked only
 from the bundle root, migration adds `/` to preserve its target. Unresolved
 paths stay unchanged. Verification history is never refreshed by migration.
 
-The command scans configured bundle files, preflights changes, then writes
+The command preflights the whole bundle. If a filtered-out concept needs
+changes, it stops rather than editing outside the configured selection or
+stamping a partially migrated bundle. After preflight it writes
 one file at a time, updating or creating the root `index.md` last. A disk
 error can leave earlier edits in place. Inspect the diff before retrying.
 Unknown versions are refused; a v0.3 bundle is a no-op.

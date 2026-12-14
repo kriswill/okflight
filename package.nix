@@ -114,7 +114,7 @@ let
     # Fixup would patch shebangs into store paths — forbidden in a fixed-output
     # derivation.
     dontFixup = true;
-    outputHash = "sha256-y+08c1RP5Ui5RLqCTumoArKBb0UOF4qIa+TA9cOhYoo=";
+    outputHash = "sha256-df2XdLQ7jHS8UAFez99/yTRnZxhbUHtY1S68J89rBDo=";
     outputHashAlgo = "sha256";
     outputHashMode = "recursive";
   };

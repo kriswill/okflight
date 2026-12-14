@@ -1,15 +1,18 @@
-// okf validate against OKF v0.2 (SPEC §5, §10, §11, §12, §13) — spawned like
+// okf validate against OKF v0.2 and v0.3 — spawned like
 // okf.test.ts so the exit code and report are what a user sees.
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { SUPPORTED_OKF_VERSIONS } from "../lib";
 
 const OKF = join(import.meta.dir, "..", "okf.ts");
 const SPEC_FIXTURE = join(import.meta.dir, "fixtures", "spec-v02");
 
 function run(cwd: string, ...args: string[]) {
-  const r = Bun.spawnSync([process.execPath, OKF, "validate", ...args], {
+  // Exercise the command module directly until the CLI registers --spec.
+  const command = args.includes("--spec") ? [join(import.meta.dir, "..", "validate.ts")] : [OKF, "validate"];
+  const r = Bun.spawnSync([process.execPath, ...command, ...args], {
     cwd,
     env: { ...process.env, NO_COLOR: "1" },
   });
@@ -90,7 +93,8 @@ describe("okf validate (OKF v0.2)", () => {
     expect(e).toContain("bad.md: verified[1].at 'yesterday' is not an ISO 8601 datetime");
     expect(e).toContain("bad.md: status 'final' must be one of draft | stable | deprecated");
     expect(e).toContain("bad.md: stale_after 'soon' is not an ISO 8601 datetime");
-    expect(e).toContain("bad.md: sources must be a list");
+    expect(e).not.toContain("bad.md: sources must be a list");
+    expect(e).toContain("bad.md: footnote [^nope] has no matching sources[].id");
     expect(e).toContain("dupes.md: duplicate sources id 'a'");
     expect(e).toContain("dupes.md: sources[2].resource is required");
     expect(e).toContain("dupes.md: footnote [^b] has no matching sources[].id");
@@ -99,7 +103,7 @@ describe("okf validate (OKF v0.2)", () => {
     const w = r.warnings.join("\n");
     expect(w).toContain("dupes.md: sources[1].usage_count has no usage_window");
     expect(w).toContain("dupes.md: footnote [^b] has no definition line");
-    expect(w).toContain("bad.md: footnote [^nope] but no sources frontmatter");
+    expect(w).toContain("bad.md: footnote [^nope] has no definition line");
   });
 
   test("Attested Computation contract (§10)", () => {
@@ -131,7 +135,8 @@ describe("okf validate (OKF v0.2)", () => {
     expect(e).toContain("computations/shape.md: parameters[0] needs a name");
     expect(e).toContain("computations/shape.md: parameters[1].required must be a boolean");
     expect(e).toContain("computations/shape.md: executor.resource is required");
-    expect(e).toContain("computations/shape.md: executor.receipt must be a non-empty list");
+    expect(e).not.toContain("computations/shape.md: executor.receipt"); // [] is absent (§11.2)
+    expect(e).toContain("computations/shape.md: parameters[1].type");
     expect(e).toContain("computations/shape.md: attester must be a mapping");
     const w = r.warnings.join("\n");
     expect(w).toContain("computations/shape.md: computation 'missing.sql' does not resolve in the bundle");
@@ -179,6 +184,134 @@ describe("okf validate (OKF v0.2)", () => {
     expect(r.out).not.toContain("sources[1]");
     expect(r.out).not.toContain("b.md: resource"); // ../okflight.toml exists in the repo
     expect(r.errors.join("\n")).toContain("c.md: resource '../../outside' escapes the repository");
+  });
+});
+
+describe("OKF v0.3 conformance vs quality", () => {
+  test("--spec warns about family shapes, status, contract and broken links even with --strict", () => {
+    const root = workspace({
+      "bad.md": "---\ntype: Attested Computation\nstatus: preview\nstale_after: soon\nverified: [{ by: human:k }]\nsources: [{}]\nparameters: [{ name: year }]\n---\n[bad](/gone.md)\n",
+    });
+    expect(run(root).code).toBe(1);
+    const r = run(root, "--spec", "--strict");
+    expect(r.code).toBe(0);
+    expect(r.errors).toEqual([]);
+    for (const text of [
+      "status 'preview'", "stale_after 'soon'", "verified[0].at", "sources[0].resource",
+      "parameters[0].type", "requires 'runtime'", "dangling bundle link",
+    ]) expect(r.warnings.join("\n")).toContain(text);
+  });
+
+  test("nonconcept Markdown skips profile, links and concept lookup; empty optional fields are absent", () => {
+    const root = workspace({
+      "README.md": "[not checked](/gone.md)",
+      "guide.md": "---\ntitle: Read me\nstatus: x\n---\n",
+      "empty.md": "---\ntype: ''\n---\n",
+      "note.md": "---\ntype: Custom\nrelated: guide\nverified: []\nsources: ''\nstale_after: null\nstatus: ''\ntags: null\n---\n",
+    });
+    writeFileSync(join(root, "okflight.toml"), '[bundle]\ndir = "kb"\nlink-fields = ["related"]\n[vcs]\nprovider = "none"\n');
+    const r = run(root);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("related 'guide' does not resolve to a concept");
+    expect(r.out).not.toContain("gone.md");
+    expect(run(root, "--spec").code).toBe(0);
+  });
+
+  test("--spec rejects non-mapping or invalid raw YAML and reserved frontmatter regardless of profile", () => {
+    const root = workspace({
+      "a.md": "---\n- one\n---\n",
+      "_bad.md": "---\ntitle: invalid: scalar\n---\n",
+      "log.md": "---\ntype: Note\n---\n",
+      "sub/index.md": "---\nx-extension: true\n---\n",
+      ".ignore.md": "---\n[1]\n---\n",
+      "custom.md": "---\ntype: X\n---",
+    }, "---\nokf_version: '0.3'\nlicense: MIT\ntitle: Example\nx-extra: yes\n---\n# Contents\n");
+    writeFileSync(join(root, "okflight.toml"), '[bundle]\ndir = "kb"\n[vcs]\nprovider = "none"\n[profile]\nreserved-files = ["custom.md"]\n');
+    const r = run(root, "--spec");
+    expect(r.code).toBe(1);
+    expect(r.errors.map((s) => s.split(": ")[1])).toEqual(["_bad.md", "a.md", "log.md", "sub/index.md"]);
+  });
+
+  test("superseded_by checks missing, nonconcept, broken and circular replacements without requiring a replacement", () => {
+    const old = (path: string) => `---\ntype: Note\nstatus: deprecated\nsuperseded_by: ${path}\n---\n`;
+    const root = workspace({
+      "a.md": old("sub/b.md"),
+      "sub/b.md": old("/a.md"),
+      "self.md": old("self.md"),
+      "broken.md": old("missing.md"),
+      "wrong.md": old("index.md"),
+      "read.md": old("README.md"),
+      "README.md": "plain",
+      "retired.md": old(""),
+      "ok.md": old("retired.md"),
+      "current.md": "---\ntype: Note\nsuperseded_by: a.md\n---\n",
+    });
+    const r = run(root, "--spec");
+    expect(r.code).toBe(0);
+    const w = r.warnings.filter((s) => s.includes("superseded_by")).join("\n");
+    expect(w).toContain("circular superseded_by: a.md -> sub/b.md -> a.md");
+    expect(w).toContain("circular superseded_by: self.md -> self.md");
+    for (const path of ["missing.md", "index.md", "README.md", "current.md"]) expect(w).toContain(path);
+    expect(w).not.toContain("retired.md");
+  });
+
+  test("--spec checks index sections as Markdown, not heading-like text inside a fence", () => {
+    const root = workspace({
+      "bad/index.md": "```\n# sample\n```\n",
+      "good/index.md": "Contents\n========\n",
+    });
+    const r = run(root, "--spec");
+    expect(r.code).toBe(1);
+    expect(r.errors).toEqual(["ERROR: bad/index.md: index needs a section heading (§8)"]);
+  });
+
+  test("--spec skips symlinks and permits a missing index and unexpected optional shapes", () => {
+    const root = workspace({
+      "a.md": "---\ntype: Custom\nstatus: {toString: unknown}\nsources: {id: missing}\n---\n[^missing]\n",
+    });
+    rmSync(join(root, "kb/index.md"));
+    writeFileSync(join(root, "outside.md"), "---\n- not a mapping\n---\n");
+    symlinkSync("../outside.md", join(root, "kb/outside.md"));
+    const r = run(root, "--spec");
+    expect(r.code).toBe(0);
+    expect(r.out).not.toContain("outside.md");
+    expect(r.out).toContain("status");
+    expect(r.out).toContain("no matching sources[].id");
+  });
+
+  test("singleton lists pass strict quality without nudging v0.2", () => {
+    const root = workspace({
+      "a.md": "---\ntype: Attested Computation\ntitle: t\ndescription: d\nruntime: sql\nparameters: {name: n, type: integer}\ntags: 'a,b'\ngenerated: {by: human:k}\nverified: {by: process:bot, at: '2026-01-01'}\nsources: {id: x, resource: https://example.org, author: human:k}\n---\n[^x]\n\n[^x]: x\n\n# Computation\n```sql\nselect 1\n```\n",
+    });
+    const r = run(root, "--strict");
+    expect(r.errors).toEqual([]);
+    expect(r.warnings).toEqual([]);
+    expect(r.code).toBe(0);
+  });
+
+  // Integration cases require the v0.3 actor and path readers in lib.ts.
+  const integration = test.skipIf(!SUPPORTED_OKF_VERSIONS.includes("0.3"));
+  integration("team and scheme actors pass strict quality in all actor fields", () => {
+    const root = workspace({
+      "a.md": "---\ntype: X\ntitle: t\ndescription: d\ngenerated: {by: team:ops}\nverified: {by: service:bot, at: '2026-01-01'}\nsources: {resource: https://example.org, author: team:ops}\n---\n",
+    });
+    const r = run(root, "--strict");
+    expect(r.errors).toEqual([]);
+    expect(r.warnings).toEqual([]);
+    expect(r.code).toBe(0);
+  });
+
+  integration("version is known before first concept: root fallback only through v0.2", () => {
+    const files = {
+      "a/first.md": "---\ntype: X\nresource: data.csv\nstatus: deprecated\nsuperseded_by: target.md\n---\n",
+      "data.csv": "data", "target.md": "---\ntype: Y\n---\n",
+    };
+    for (const version of ["0.2", "0.3"]) {
+      const r = run(workspace(files, `---\nokf_version: '${version}'\n---\n# KB\n`), "--spec");
+      expect(r.code).toBe(0);
+      expect(r.out.includes("resource 'data.csv'")).toBe(version === "0.3");
+      expect(r.out.includes("superseded_by 'target.md'")).toBe(version === "0.3");
+    }
   });
 });
 

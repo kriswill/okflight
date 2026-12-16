@@ -25,7 +25,7 @@ provider = "none"
 
 - `include` and `exclude` select files for the viewer and profile validation. Exclusions win for concept discovery. A selected note can still embed a referenced attachment from an excluded directory. `link-fields` adds graph edges from named frontmatter fields.
 - `[vcs] provider` accepts `auto`, `git` or `none`. Without Git, OKFlight uses file modification times and omits commit links. Use `url` and `commit-url-template` for a custom forge.
-- `[profile]` controls `required-fields`, `recommended-fields`, `reserved-files`, `rooted-links` (`error` or `allow`) and `repo-links` (`check`, `ignore` or `forbid`). `okf validate --strict` treats warnings as failures. `okf validate --spec` checks the whole bundle against the format rather than enforcing those preferences.
+- `[profile]` controls `required-fields`, `recommended-fields`, `reserved-files`, `rooted-links` (`error` or `allow`) and `repo-links` (`check`, `ignore` or `forbid`). `okf validate --strict` treats warnings as failures. `okf validate --spec` checks the whole bundle against the format rather than enforcing those preferences. `--spec` ignores `--strict`.
 - `[facet.<name>]` adds viewer filters. A classifier can read Nix `optionalAttrs` or run a configured command that prints a JSON map. Only run commands in workspaces you trust.
 
 ## Write and maintain notes
@@ -37,7 +37,7 @@ Use ordinary Markdown links. `../policies/hold.md` starts from the note's direct
 | Field | Meaning |
 | --- | --- |
 | `generated` | Last meaningful edit, for example `{ by: human:lee, at: 2026-06-08T18:08:00Z }`. |
-| `verified` | One `{ by, at }` event or a list. Only checks at or after the last edit count. A current `human:` check earns human-reviewed status. Other actors, including `team:`, count as machine checks. |
+| `verified` | One `{ by, at }` event or a list. Only checks at or after `generated.at` count. Without `generated`, all valid checks count. If `generated.by` is valid but `generated.at` is missing or invalid, none count. A current `human:` check earns human-reviewed status. Other actors, including `team:`, count as machine checks. |
 | `status` | `draft`, `stable` (default) or `deprecated`. Use `superseded_by` to link a replacement for a deprecated note. |
 | `stale_after` | When to check the note again. Date-only values mean midnight UTC. Date-times need an offset. |
 | `sources` | Each source needs `resource`. Give it an `id` to match a footnote such as `[^timetable]`. Put commit hashes in the body. |

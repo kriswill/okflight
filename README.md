@@ -15,6 +15,6 @@ npm install -g @kriswill/okflight
 okf init
 ```
 
-[Create your first graph](https://kris.net/okflight/#start) with two notes, or see [other installation options](https://kris.net/okflight/#install).
+[Continue at step 2 of the walkthrough](https://kris.net/okflight/#start), or see [other installation options](https://kris.net/okflight/#install).
 
-[CLI reference](docs/reference.md) · [npm](https://www.npmjs.com/package/@kriswill/okflight) · [FlakeHub](https://flakehub.com/flake/kriswill/okflight) · [MIT license](LICENSE)
+[CLI reference (main)](https://github.com/kriswill/okflight/blob/main/docs/reference.md) · [npm](https://www.npmjs.com/package/@kriswill/okflight) · [FlakeHub](https://flakehub.com/flake/kriswill/okflight) · [MIT license](LICENSE)

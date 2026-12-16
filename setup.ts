@@ -82,7 +82,7 @@ const template = (rel: string) => readFileSync(join(import.meta.dir, "templates"
 
 if (wantSkill) {
   const scaffoldNote = wantScripts
-    ? `Edit the repository-specific scaffold pass in \`${scriptsDir}/main.ts\`. The adjacent \`scaffold-api.d.ts\` describes the injected \`ScaffoldContext\`.`
+    ? `Check \`[scaffold]\` in \`okflight.toml\` for the active pass. The starter is at \`${scriptsDir}/main.ts\`. The adjacent \`scaffold-api.d.ts\` describes the injected \`ScaffoldContext\`.`
     : `To generate notes, configure a script, command or declarative \`[[scaffold.collect]]\` entries in \`okflight.toml\`.`;
   const skill = template("skills/knowledge-bundle/SKILL.md")
     .replaceAll("{bundle}", dir)

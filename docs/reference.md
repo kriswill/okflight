@@ -1,6 +1,6 @@
 # OKFlight reference
 
-This guide describes `main` (OKF v0.3). For the published v0.5.0 package, see [the tagged README](https://github.com/kriswill/okflight/blob/v0.5.0/README.md). For a first graph, start with the [quick start](https://kris.net/okflight/#start).
+This guide describes OKFlight v0.6.0 (OKF v0.3). For v0.5.0, see [the tagged README](https://github.com/kriswill/okflight/blob/v0.5.0/README.md). For a first graph, start with the [quick start](https://kris.net/okflight/#start).
 
 ## Workspace
 
@@ -56,7 +56,7 @@ For LaTeX, use `okf viz --math` once or enable `[display] math = true`. Write in
 
 ## Migrate to OKF v0.3
 
-Use the v0.3-capable CLI from `main`. Start from a clean checkout or backup.
+Use OKFlight v0.6.0 or later. Check your version with `okf version`. Start from a clean checkout or backup.
 
 ```sh
 okf migrate                 # preview only

@@ -82,18 +82,8 @@ const template = (rel: string) => readFileSync(join(import.meta.dir, "templates"
 
 if (wantSkill) {
   const scaffoldNote = wantScripts
-    ? `The okf CLI itself is generic; THIS repo's scaffolding logic lives in
-\`${scriptsDir}/\` — a \`main.ts\` entry run by \`okf scaffold\` via
-okflight.toml \`[scaffold] script\`, written against the injected
-\`ScaffoldContext\` API (vendored type surface: \`scaffold-api.d.ts\` beside
-it; the runtime is injected, so no okflight checkout is needed).
-Component-scan changes (new source dirs, new doc types, cross-link targets)
-are edits there, not to okf itself. The \`_\` prefix keeps the directory out
-of okf's bundle walk.`
-    : `The okf CLI itself is generic; wire THIS repo's scaffolding logic via
-\`[scaffold]\` in okflight.toml — a \`script\` (TS/JS module written against
-the injected \`ScaffoldContext\` API), a \`command\` (any language, \`OKF_*\`
-env), or declarative \`[[scaffold.collect]]\` globs (see the okflight README).`;
+    ? `Check \`[scaffold]\` in \`okflight.toml\` for the active pass. The starter is at \`${scriptsDir}/main.ts\`. The adjacent \`scaffold-api.d.ts\` describes the injected \`ScaffoldContext\`.`
+    : `To generate notes, configure a script, command or declarative \`[[scaffold.collect]]\` entries in \`okflight.toml\`.`;
   const skill = template("skills/knowledge-bundle/SKILL.md")
     .replaceAll("{bundle}", dir)
     .replace("{scaffold-note}", scaffoldNote);

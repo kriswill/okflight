@@ -1,0 +1,8 @@
+[bundle]
+dir = "knowledge"
+
+[display]
+title = "Connection decisions"
+
+[vcs]
+provider = "none"

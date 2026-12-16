@@ -1,6 +1,6 @@
 # OKFlight reference
 
-This guide describes `main` (OKF v0.3). For the published v0.5.0 package, see [the tagged README](https://github.com/kriswill/okflight/blob/v0.5.0/README.md). For a first graph, start with the [quick start](../README.md#make-your-first-graph).
+This guide describes `main` (OKF v0.3). For the published v0.5.0 package, see [the tagged README](https://github.com/kriswill/okflight/blob/v0.5.0/README.md). For a first graph, start with the [quick start](https://kris.net/okflight/#start).
 
 ## Workspace
 

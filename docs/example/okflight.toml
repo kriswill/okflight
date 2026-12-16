@@ -2,7 +2,7 @@
 dir = "knowledge"
 
 [display]
-title = "North Pier Railway"
+title = "Connection decisions"
 
 [vcs]
 provider = "none"

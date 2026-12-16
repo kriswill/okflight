@@ -45,7 +45,7 @@ Use `generated` for the last meaningful edit. Use the actual actor, such as `hum
 Run commands from the workspace. Review the diff before committing.
 
 ```sh
-okf index            # rebuild listings; preserve the introductory blurb
+okf index            # only if OKFlight manages your listings
 okf validate         # check links and workspace policy
 okf validate --spec  # check OKF v0.3 independently of profile rules
 okf viz              # rebuild the offline viewer when needed

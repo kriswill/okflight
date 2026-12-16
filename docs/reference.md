@@ -23,7 +23,7 @@ math = true
 provider = "none"
 ```
 
-- `include` and `exclude` select files for the viewer and profile validation. Exclusions win. `link-fields` adds graph edges from named frontmatter fields.
+- `include` and `exclude` select files for the viewer and profile validation. Exclusions win for concept discovery. A selected note can still embed a referenced attachment from an excluded directory. `link-fields` adds graph edges from named frontmatter fields.
 - `[vcs] provider` accepts `auto`, `git` or `none`. Without Git, OKFlight uses file modification times and omits commit links. Use `url` and `commit-url-template` for a custom forge.
 - `[profile]` controls `required-fields`, `recommended-fields`, `reserved-files`, `rooted-links` (`error` or `allow`) and `repo-links` (`check`, `ignore` or `forbid`). `okf validate --strict` treats warnings as failures. `okf validate --spec` checks the whole bundle against the format rather than enforcing those preferences.
 - `[facet.<name>]` adds viewer filters. A classifier can read Nix `optionalAttrs` or run a configured command that prints a JSON map. Only run commands in workspaces you trust.

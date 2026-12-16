@@ -11,6 +11,14 @@ OKFlight checks the links, builds directory indexes and shows how a decision con
 
 Start on the departure board. Why did the 18:10 leave at 18:14? Follow the decision to the ferry arrival and the five-minute rule. [Read the five source notes](docs/example/knowledge/index.md) to see how the graph works.
 
+## Explore a real repository
+
+[Browse the dotfiles bundle](https://kris.net/dotfiles/) to see how a Nix configuration supports both macOS and NixOS. Start with [Add a Feature Module](https://kris.net/dotfiles/#c/playbooks/add-module), compare [Cross-OS Module Twins](https://kris.net/dotfiles/#c/patterns/cross-os-module-twins), or follow [Add a Custom Package](https://kris.net/dotfiles/#c/playbooks/add-package).
+
+[![The dotfiles cards view connects the repository index to decisions, hosts, modules and playbooks.](docs/dotfiles.webp)](https://kris.net/dotfiles/)
+
+This snapshot shows 336 concepts and 1,585 links.
+
 ## Install
 
 ```sh

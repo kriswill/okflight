@@ -431,6 +431,45 @@
           font-size: 0.91rem;
         }
       }
+      .example-intro {
+        display: grid;
+        grid-template-columns: 2fr 1fr;
+        align-items: start;
+        gap: 2rem;
+      }
+      .example-intro ul {
+        margin: 0;
+        padding-left: 1.3rem;
+        line-height: 2;
+      }
+      .example-intro li::marker {
+        color: var(--aqua);
+      }
+      figure {
+        margin: 0.6rem 0 0;
+      }
+      figure img {
+        display: block;
+        width: 100%;
+        height: auto;
+        border: 1px solid var(--rule);
+        border-radius: 0.7rem;
+      }
+      figure > a {
+        display: block;
+      }
+      figcaption {
+        margin-top: 0.75rem;
+      }
+      @media (max-width: 800px) {
+        .example-intro {
+          grid-template-columns: 1fr;
+          gap: 0;
+        }
+        .example-intro ul {
+          margin-bottom: 1rem;
+        }
+      }
     </style>
     <script>
       // In <head>, before any content renders: resolving the theme after first
@@ -570,6 +609,37 @@
           </p>
         </aside>
       </div>
+      <section id="dotfiles" aria-labelledby="dotfiles-heading">
+        <h2 id="dotfiles-heading">OKFlight in a real repository</h2>
+        <div class="example-intro">
+          <div>
+            <h3>How do you add a feature to both macOS and NixOS?</h3>
+            <p>
+              Explore <a href="https://kris.net/dotfiles/">kriswill/dotfiles</a>. Follow the instructions for adding a
+              module, then see why the same feature has a separate implementation on each platform.
+            </p>
+          </div>
+          <ul>
+            <li><a href="https://kris.net/dotfiles/#c/playbooks/add-module">Add a Feature Module</a></li>
+            <li><a href="https://kris.net/dotfiles/#c/patterns/cross-os-module-twins">Cross-OS Module Twins</a></li>
+            <li><a href="https://kris.net/dotfiles/#c/playbooks/add-package">Add a Custom Package</a></li>
+          </ul>
+        </div>
+        <figure>
+          <a href="https://kris.net/dotfiles/"
+            ><img
+              src="dotfiles.webp"
+              width="1720"
+              height="1010"
+              loading="lazy"
+              alt="Open the dotfiles bundle. The cards view connects the repository index to decisions, hosts, modules, packages and playbooks."
+          /></a>
+          <figcaption class="hint">
+            336 concepts and 1,585 links in this snapshot.
+            <a href="https://kris.net/dotfiles/">Open the live bundle ↗</a>
+          </figcaption>
+        </figure>
+      </section>
       <section id="install">
         <h2>Install</h2>
         <div class="pair">

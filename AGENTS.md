@@ -29,4 +29,4 @@ When `bun.lock` or the Bun install layout changes, cached Nix builds can hide an
 
 ## Documentation
 
-Keep the [quick start](README.md) usable with the published CLI. Label unreleased features in the [reference](docs/reference.md). The [site](docs/index.html) uses the [railway example](docs/example/knowledge/index.md). From `docs/example/`, run `bun ../../okf.ts validate --strict` and `bun ../../okf.ts viz`. Publish only the site page and the generated `knowledge/viz.html` as `demo.html`, with the repository license. Do not commit generated HTML to the source branch.
+Keep the [quick start](README.md) usable with the published CLI. Label unreleased features in the [reference](docs/reference.md). The [site](docs/index.html) uses the [railway example](docs/example/knowledge/index.md). From `docs/example/`, run `bun ../../okf.ts validate --strict` and `bun ../../okf.ts viz`. Publish the site page with `docs/dotfiles.webp` beside it, and the generated `knowledge/viz.html` as `demo.html`, with the repository license. Do not commit generated HTML to the source branch.

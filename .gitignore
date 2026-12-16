@@ -3,3 +3,4 @@ node_modules/
 result
 result-*
 test/fixtures/cards-bundle/knowledge/viz.html
+docs/example/knowledge/viz.html

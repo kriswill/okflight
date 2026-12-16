@@ -1,0 +1,676 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>OKFlight · Explore linked Markdown offline</title>
+    <meta
+      name="description"
+      content="Check a folder of Markdown notes, build an index and share an interactive knowledge graph as one offline HTML file."
+    />
+    <style>
+      /* House style, the part a document may change: fonts, palette, type rule.
+     @import must stay the first rule in the stylesheet. */
+      @import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap");
+
+      :root {
+        color-scheme: light;
+        --bg: #ffffff;
+        --ink: #121316;
+        --muted: #5c5f66;
+        --rule: #e1e2e5;
+        --code-bg: #f1f2f4;
+        --accent: #1f6fd6;
+        --orange: #b8440f;
+        --aqua: #007a62;
+        --grey: #c4c6ca;
+        --warn-bg: #fff6d6;
+        --warn-border: #b7791f;
+        --danger-bg: #fdecec;
+        --danger-border: #c62828;
+        --ok-bg: #e3f5ef;
+        --ok-border: #007a62;
+        --manual-bg: #e8f0fc;
+        --manual-fg: #1f6fd6;
+        --config-bg: #f3ecfd;
+        --config-fg: #7c4dce;
+        --panel: #f6f6f7;
+        --shadow: rgba(18, 19, 22, 0.08);
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) {
+          color-scheme: dark;
+          --bg: #121316;
+          --ink: #e6e7e9;
+          --muted: #8b8e94;
+          --rule: #26282c;
+          --code-bg: #1c1d21;
+          --accent: #4c9aff;
+          --orange: #f26b2f;
+          --aqua: #00b894;
+          --grey: #4b4e53;
+          --warn-bg: #2a2213;
+          --warn-border: #d9a032;
+          --danger-bg: #2c1416;
+          --danger-border: #ff5c5c;
+          --ok-bg: #0e2620;
+          --ok-border: #00b894;
+          --manual-bg: #15233a;
+          --manual-fg: #4c9aff;
+          --config-bg: #231a33;
+          --config-fg: #b48cff;
+          --panel: #17181b;
+          --shadow: rgba(0, 0, 0, 0.5);
+        }
+      }
+
+      /* Must come after the media query: same specificity, so source order is what
+     lets an explicit "dark" win on a light system. */
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+        --bg: #121316;
+        --ink: #e6e7e9;
+        --muted: #8b8e94;
+        --rule: #26282c;
+        --code-bg: #1c1d21;
+        --accent: #4c9aff;
+        --orange: #f26b2f;
+        --aqua: #00b894;
+        --grey: #4b4e53;
+        --warn-bg: #2a2213;
+        --warn-border: #d9a032;
+        --danger-bg: #2c1416;
+        --danger-border: #ff5c5c;
+        --ok-bg: #0e2620;
+        --ok-border: #00b894;
+        --manual-bg: #15233a;
+        --manual-fg: #4c9aff;
+        --config-bg: #231a33;
+        --config-fg: #b48cff;
+        --panel: #17181b;
+        --shadow: rgba(0, 0, 0, 0.5);
+      }
+
+      body {
+        font-family:
+          Inter,
+          system-ui,
+          -apple-system,
+          "Segoe UI",
+          sans-serif;
+      }
+      code,
+      pre,
+      kbd,
+      samp {
+        font-family: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      }
+
+      /* body MUST set both, or dark text lands on the browser's white default. */
+      body {
+        background: var(--bg);
+        color: var(--ink);
+      }
+
+      /* Fixed rather than inline so it stays reachable in a long document. Hidden
+     from print, where a theme control means nothing. */
+      #theme-toggle {
+        position: fixed;
+        top: 1rem;
+        right: 1rem;
+        z-index: 10;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 2.25rem;
+        height: 2.25rem;
+        padding: 0;
+        color: var(--muted);
+        background: var(--code-bg);
+        border: 1px solid var(--rule);
+        border-radius: 50%;
+        cursor: pointer;
+      }
+      #theme-toggle:hover {
+        color: var(--ink);
+        border-color: var(--muted);
+      }
+      #theme-toggle svg {
+        width: 1.05rem;
+        height: 1.05rem;
+        display: block;
+      }
+
+      /* The icon shows the theme you would switch TO -- a moon on a light page, a
+     sun on a dark one. Both icons ship in the markup and CSS picks one, so
+     switching never waits on script. */
+      #theme-toggle .icon-sun {
+        display: none;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) #theme-toggle .icon-sun {
+          display: block;
+        }
+        :root:not([data-theme="light"]) #theme-toggle .icon-moon {
+          display: none;
+        }
+      }
+      :root[data-theme="dark"] #theme-toggle .icon-sun {
+        display: block;
+      }
+      :root[data-theme="dark"] #theme-toggle .icon-moon {
+        display: none;
+      }
+      @media print {
+        #theme-toggle {
+          display: none;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-padding-top: 1.5rem;
+      }
+      body {
+        margin: 0;
+        line-height: 1.6;
+      }
+      main,
+      footer,
+      header {
+        width: min(69rem, 90%);
+        margin: auto;
+      }
+      header,
+      nav,
+      footer,
+      .actions,
+      .line {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 1.3rem;
+      }
+      header,
+      footer,
+      .line {
+        justify-content: space-between;
+      }
+      header {
+        padding: 1rem 3.5rem 1rem 0;
+        border-bottom: 1px solid var(--rule);
+      }
+      header strong {
+        letter-spacing: -0.04em;
+        font-size: 1.35rem;
+      }
+      nav,
+      footer,
+      .hint {
+        font-size: 0.9rem;
+      }
+      a {
+        color: var(--accent);
+        text-underline-offset: 0.2em;
+      }
+      a:hover {
+        color: var(--ink);
+      }
+      a:focus-visible,
+      button:focus-visible {
+        outline: 3px solid var(--orange);
+        outline-offset: 4px;
+      }
+      nav a {
+        color: var(--ink);
+        text-decoration: none;
+      }
+      nav a:hover {
+        text-decoration: underline;
+      }
+      .hero,
+      .pair {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: clamp(1.4rem, 5vw, 4rem);
+        align-items: center;
+      }
+      .hero {
+        padding-block: clamp(2.7rem, 7vw, 6rem);
+      }
+      h1 {
+        font-size: clamp(2.2rem, 4.3vw, 3.6rem);
+        line-height: 1.08;
+        letter-spacing: -0.052em;
+        text-wrap: balance;
+        margin: 0.3em 0;
+        font-weight: 600;
+      }
+      h2,
+      .label {
+        font:
+          500 0.88rem/1.4 "IBM Plex Mono",
+          monospace;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+      h2 {
+        border-bottom: 1px solid var(--rule);
+        padding-bottom: 0.8rem;
+        margin: 1rem 0 1.5rem;
+      }
+      h3 {
+        font-size: 1.2rem;
+        margin: 0 0 0.6rem;
+        line-height: 1.35;
+      }
+      .label {
+        color: var(--aqua);
+        font-size: 0.78rem;
+      }
+      .lead {
+        font-size: 1.12rem;
+        max-width: 44ch;
+        margin: 1.35rem 0 1.8rem;
+      }
+      .primary {
+        color: var(--bg);
+        background: var(--ink);
+        border-radius: 0.45rem;
+        padding: 0.7rem 1rem;
+        text-decoration: none;
+        font-weight: 600;
+      }
+      .primary:hover {
+        color: var(--bg);
+        background: var(--aqua);
+      }
+      .route {
+        border: 1px solid var(--rule);
+        background: var(--panel);
+        padding: clamp(1rem, 3vw, 2rem);
+        border-radius: 1rem;
+      }
+      .route h3 {
+        margin: 0.7rem 0 1.1rem;
+        font-size: 1.38rem;
+        letter-spacing: -0.025em;
+      }
+      .route ol {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .route li a {
+        display: grid;
+        grid-template-columns: 1.2rem 1fr auto;
+        gap: 0.75rem;
+        align-items: center;
+        text-decoration: none;
+        color: var(--ink);
+        padding: 0.65rem 0;
+        position: relative;
+      }
+      .route li a::before {
+        content: "";
+        width: 0.64rem;
+        height: 0.64rem;
+        border: 3px solid var(--accent);
+        background: var(--panel);
+        border-radius: 50%;
+        z-index: 1;
+      }
+      .route li:not(:last-child) a::after {
+        content: "";
+        position: absolute;
+        left: 0.46rem;
+        top: 50%;
+        width: 2px;
+        height: 100%;
+        background: var(--accent);
+      }
+      .route li:last-child a::before {
+        border-color: var(--orange);
+      }
+      .route li a:hover {
+        color: var(--accent);
+        text-decoration: underline;
+      }
+      .route code {
+        font-size: 0.83rem;
+        color: var(--muted);
+      }
+      .hint,
+      footer {
+        color: var(--muted);
+      }
+      .route .hint {
+        margin-bottom: 0;
+        border-top: 1px solid var(--rule);
+        padding-top: 0.9rem;
+      }
+      section {
+        margin-bottom: 3.4rem;
+      }
+      .pair {
+        align-items: start;
+      }
+      p {
+        margin: 0.6rem 0 1rem;
+      }
+      code {
+        font-size: 0.92em;
+      }
+      pre {
+        margin: 0.7rem 0 1.1rem;
+        border: 1px solid var(--rule);
+        border-radius: 0.55rem;
+        padding: 1rem;
+        background: var(--panel);
+        font-size: 0.94rem;
+        line-height: 1.65;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .pair > * {
+        min-width: 0;
+      }
+      .copy {
+        font: inherit;
+        font-size: 0.82rem;
+        color: var(--accent);
+        background: var(--bg);
+        border: 1px solid var(--rule);
+        border-radius: 0.4rem;
+        cursor: pointer;
+        padding: 0.25rem 0.65rem;
+      }
+      .line {
+        gap: 0.4rem;
+      }
+      footer {
+        padding: 1.5rem 0 3rem;
+        border-top: 1px solid var(--rule);
+      }
+      @media (max-width: 800px) {
+        .hero,
+        .pair {
+          grid-template-columns: 1fr;
+        }
+        nav,
+        header,
+        .actions {
+          gap: 1rem;
+        }
+        .hero {
+          gap: 2.5rem;
+        }
+        .label {
+          font-size: 0.72rem;
+        }
+        .route code {
+          font-size: 0.75rem;
+        }
+      }
+      @media (max-width: 520px) {
+        header {
+          display: block;
+          padding-right: 0;
+        }
+        nav {
+          margin-top: 0.65rem;
+          font-size: 0.84rem;
+        }
+        .actions {
+          font-size: 0.9rem;
+        }
+        .route li a {
+          gap: 0.4rem;
+          font-size: 0.91rem;
+        }
+      }
+    </style>
+    <script>
+      // In <head>, before any content renders: resolving the theme after first
+      // paint would show a flash of the wrong one.
+      //
+      // The system preference is not a mode the reader can see or select -- it is
+      // only the seed for the initial value. Once resolved, the theme is always an
+      // explicit light or dark, so the rest of the page never has to ask again.
+      (function () {
+        var saved = null;
+        try {
+          saved = localStorage.getItem("theme");
+        } catch (e) {
+          // Private mode, or file:// under a strict policy. The system preference
+          // below still applies; the choice just will not survive a reload.
+        }
+        if (saved !== "light" && saved !== "dark") {
+          saved = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        }
+        document.documentElement.setAttribute("data-theme", saved);
+      })();
+    </script>
+  </head>
+  <body>
+    <!-- prettier-ignore -->
+    <button id="theme-toggle" type="button" title="Switch theme" aria-label="Switch theme">
+  <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+       stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+  </svg>
+  <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+       stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="5"></circle>
+    <line x1="12" y1="1" x2="12" y2="3"></line>
+    <line x1="12" y1="21" x2="12" y2="23"></line>
+    <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+    <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+    <line x1="1" y1="12" x2="3" y2="12"></line>
+    <line x1="21" y1="12" x2="23" y2="12"></line>
+    <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+    <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+  </svg>
+</button>
+    <script>
+      // A plain two-way switch. The system preference decided the starting value
+      // in <head>; from here on the reader's own choice is the only input, and it
+      // is written to localStorage so it survives a reload.
+      (function () {
+        var button = document.getElementById("theme-toggle");
+        var root = document.documentElement;
+
+        function isDark() {
+          return root.getAttribute("data-theme") === "dark";
+        }
+
+        function describe() {
+          var next = isDark() ? "light" : "dark";
+          button.title = "Switch to " + next + " theme";
+          button.setAttribute("aria-label", button.title);
+        }
+
+        button.addEventListener("click", function () {
+          var next = isDark() ? "light" : "dark";
+          root.setAttribute("data-theme", next);
+          try {
+            localStorage.setItem("theme", next);
+          } catch (e) {
+            // Non-persistent is still usable for this session.
+          }
+          describe();
+        });
+
+        // Track the system setting only until the reader overrides it -- after
+        // that their choice wins and changing the OS theme must not undo it.
+        if (window.matchMedia) {
+          window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function (e) {
+            var saved = null;
+            try {
+              saved = localStorage.getItem("theme");
+            } catch (err) {
+              /* ignore */
+            }
+            if (saved !== "light" && saved !== "dark") {
+              root.setAttribute("data-theme", e.matches ? "dark" : "light");
+              describe();
+            }
+          });
+        }
+
+        describe();
+      })();
+    </script>
+    <header>
+      <strong>OKFlight</strong>
+      <nav aria-label="Main">
+        <a href="#install">Install</a><a href="#start">Get started</a
+        ><a href="https://github.com/kriswill/okflight">GitHub ↗</a>
+      </nav>
+    </header>
+    <main>
+      <div class="hero">
+        <div>
+          <span class="label">Open Knowledge Format</span>
+          <h1>Turn linked notes into an offline map.</h1>
+          <p class="lead">
+            Follow a decision back to its sources. OKFlight checks your Markdown links and builds a searchable graph you
+            can share as one HTML file.
+          </p>
+          <div class="actions">
+            <a class="primary" href="demo.html#c/board">Explore the demo ↗</a
+            ><a href="demo.html" download="north-pier.html">Download for offline use</a>
+          </div>
+        </div>
+        <aside class="route" aria-label="North Pier Railway demo">
+          <span class="label">Demo / North Pier Railway</span>
+          <h3>Why did the 18:10 leave at 18:14?</h3>
+          <ol>
+            <li>
+              <a href="demo.html#c/board">Departure board <code>18:10</code></a>
+            </li>
+            <li>
+              <a href="demo.html#c/hold">Hold the train <code>Decision</code></a>
+            </li>
+            <li>
+              <a href="demo.html#c/ferry">Evening ferry <code>18:11</code></a>
+            </li>
+            <li>
+              <a href="demo.html#c/walk">Transfer walk <code>+3 min</code></a>
+            </li>
+            <li>
+              <a href="demo.html#c/rule">Five-minute rule <code>18:15 limit</code></a>
+            </li>
+          </ol>
+          <p class="hint">
+            Pick a note to open it in the viewer. Switch from cards to the <a href="demo.html#?view=graph">graph</a> to
+            see all five together. The viewer needs WebGL 2.
+          </p>
+        </aside>
+      </div>
+      <section id="install">
+        <h2>Install</h2>
+        <div class="pair">
+          <div>
+            <div class="line"><strong>With npm</strong></div>
+            <pre><code>npm install -g @kriswill/okflight
+okf version</code></pre>
+            <p>
+              Use <code>okf</code> or <code>okflight</code>. Leave optional dependencies enabled to get the Bun runtime
+              if you don’t already have it.
+            </p>
+          </div>
+          <div>
+            <strong>Run without a global install</strong>
+            <pre><code>npx @kriswill/okflight help</code></pre>
+            <p>
+              With Bun, use <code>bunx --bun @kriswill/okflight help</code>. With Nix, try
+              <code>nix run github:kriswill/okflight -- help</code> for the default branch.
+            </p>
+          </div>
+        </div>
+        <p class="hint">
+          The <a href="https://www.npmjs.com/package/@kriswill/okflight">npm</a> and
+          <a href="https://flakehub.com/flake/kriswill/okflight">FlakeHub</a> release 0.5.0 targets OKF v0.2. The demo
+          uses OKF v0.3 from <a href="https://github.com/kriswill/okflight/tree/main">main</a>. The walkthrough works
+          with both.
+        </p>
+      </section>
+      <section id="start">
+        <h2>Get started</h2>
+        <h3>1. Create a workspace</h3>
+        <p>
+          Run <code>okf init</code> in an empty directory. You’ll get a configuration file and a
+          <code>knowledge/</code> folder with an index and a log.
+        </p>
+        <h3>2. Save two notes</h3>
+        <p>
+          The <code>type</code> field identifies a concept. The link from the board to the decision connects them in the
+          graph.
+        </p>
+        <div class="pair">
+          <div>
+            <div class="line"><code>knowledge/board.md</code></div>
+            <pre><code>---
+type: Reference
+title: Departure board
+description: The 18:10 left at 18:14.
+---
+The dispatcher [held the train](hold.md) for ferry passengers.</code></pre>
+          </div>
+          <div>
+            <div class="line"><code>knowledge/hold.md</code></div>
+            <pre><code>---
+type: Decision
+title: Hold the train
+description: Wait for the last ferry connection.
+---
+The ferry docked at 18:11. The walk to the platform takes three minutes.</code></pre>
+          </div>
+        </div>
+        <h3>3. Check the links and build the viewer</h3>
+        <pre><code>okf index
+okf validate
+okf viz</code></pre>
+        <p>
+          The two warnings about <code>generated</code> are expected: these notes omit the author and edit time. Open
+          <code>knowledge/viz.html</code> in your browser. Select <strong>Departure board</strong> and follow the link
+          to <strong>Hold the train</strong>.
+        </p>
+        <p>
+          Run <code>okf viz</code> after edits. The HTML is a snapshot that can include referenced files, so check its
+          contents before you share it.
+        </p>
+      </section>
+    </main>
+    <footer>
+      <span>OKFlight · <a href="https://github.com/kriswill/okflight/blob/main/LICENSE">MIT license</a></span
+      ><a href="https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md">OKF specification</a
+      ><a href="https://github.com/kriswill/okflight/issues/new">Report a bug</a>
+    </footer>
+    <script>
+      if (navigator.clipboard)
+        for (const line of document.querySelectorAll(".line")) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "copy";
+          button.textContent = "Copy";
+          button.setAttribute("aria-label", "Copy " + line.textContent);
+          button.onclick = async () => {
+            try {
+              await navigator.clipboard.writeText(line.nextElementSibling.textContent + "\n");
+              button.textContent = "Copied";
+            } catch {
+              button.textContent = "Select text manually";
+            }
+            setTimeout(() => {
+              button.textContent = "Copy";
+            }, 1800);
+          };
+          line.append(button);
+        }
+    </script>
+  </body>
+</html>

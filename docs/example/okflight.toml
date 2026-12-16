@@ -1,0 +1,8 @@
+[bundle]
+dir = "knowledge"
+
+[display]
+title = "North Pier Railway"
+
+[vcs]
+provider = "none"

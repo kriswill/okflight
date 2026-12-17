@@ -617,6 +617,25 @@ try {
   check("cards handle removed", (await okf(page, "window.__okf.cards ?? null")) === null);
   check("graph renders through its composer", (await okf(page, "window.__okf.graph.renderPath")) === "composer");
 
+  console.log("9. compact panels leave the theme control clickable");
+  for (const width of [720, 800]) {
+    await page.goto("about:blank");
+    await page.setViewport({ width, height: 800 });
+    await page.goto("file://" + HTML + "#b/notes");
+    await page.waitForSelector("#panel .bar #theme-toggle", { timeout: 5000 });
+    const theme = await page.$eval("#theme-toggle", (b) => b.getAttribute("aria-label"));
+    await page.click("#theme-toggle");
+    check(
+      `theme toggles with panel open at ${width}px`,
+      (await page.$eval("#theme-toggle", (b) => b.getAttribute("aria-label"))) !== theme,
+    );
+    await page.click("#panel .close");
+    await page.click("#theme-toggle");
+    check(
+      `theme toggles after dismissal at ${width}px`,
+      (await page.$eval("#theme-toggle", (b) => b.getAttribute("aria-label"))) === theme,
+    );
+  }
   check("no page errors", pageErrors.length === 0, pageErrors.join("; "));
 } finally {
   await browser.close();

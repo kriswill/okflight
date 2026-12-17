@@ -365,7 +365,7 @@ export function createVizState(model: VizModel) {
       isolate: 0 | 1 | 2 = 2,
       sel: Record<string, string> = {},
       view: "graph" | "cards" = "cards",
-      flow: "v" | "h" = "h",
+      flow: "v" | "h" | "auto" = "auto",
     ) {
       const want = new Set(hiddenTypes);
       for (const t of [...hidden]) if (!want.has(t)) hidden.delete(t);
@@ -373,8 +373,8 @@ export function createVizState(model: VizModel) {
       query = q;
       isolateDepth = view === "cards" && isolate === 0 ? 2 : isolate;
       viewMode = view;
-      cardFlow = flow;
-      if (flow === "v") autoFlow = false;
+      cardFlow = flow === "auto" ? "h" : flow;
+      autoFlow = flow === "auto";
       facetSel = Object.fromEntries(
         model.facets.map((f) => {
           const v = sel[f.name];

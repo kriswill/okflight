@@ -50,6 +50,7 @@ interface Probe {
   darkBg: boolean;
   bloomIntensity: number;
   visibleLabelCount: number;
+  labelOpacities: (number | null)[];
   labelTextureCount: number;
   visibleLabelTextures: (string | null)[];
   dimmedCount: number;
@@ -74,6 +75,7 @@ const probe = (page: Page): Promise<Probe> =>
         darkBg: p.darkBg,
         bloomIntensity: p.bloomIntensity,
         visibleLabelCount: p.visibleLabelCount,
+        labelOpacities: p.labelOpacities,
         labelTextureCount: p.labelTextureCount,
         visibleLabelTextures: p.visibleLabelTextures,
         dimmedCount: p.dimmedCount,
@@ -140,6 +142,33 @@ try {
   check("sidebar-only view shift recenters left of center", p.viewOffsetX === -140, `got ${p.viewOffsetX}`);
   check("bloom follows the theme", p.bloomIntensity === (p.darkBg ? 1.5 : 0));
   const startDark = p.darkBg;
+
+  // At the fitted camera these resident titles overlap. Keep the camera still
+  // so only the selected-title protection can drive a label below 0.55.
+  const selectedTitle = await nodeIndex(page, "decisions/adr-003");
+  const residents = p.labelOpacities;
+  await page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (window as any).__okf.select("decisions/adr-003", false);
+  });
+  await settle(page);
+  await settle(page);
+  const protectedLabels = (await probe(page)).labelOpacities;
+  const faded = protectedLabels.flatMap((value, i) =>
+    value !== null && value < 0.55 && residents[i] === 1 ? [i] : [],
+  );
+  check(
+    "overlapping resident labels fade but the selected title remains opaque",
+    faded.length > 0 && protectedLabels[selectedTitle] === 1,
+  );
+  await page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (window as any).__okf.select("__none__");
+  });
+  await settle(page);
+  await settle(page);
+  const restored = (await probe(page)).labelOpacities;
+  check("clearing the selection restores faded labels", faded.length > 0 && faded.every((i) => restored[i] === 1));
 
   console.log("2. select flies: eased convergence, panel view shift, hero framing");
   const hubIdx = await nodeIndex(page, "hub");

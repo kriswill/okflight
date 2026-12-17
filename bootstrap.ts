@@ -55,7 +55,7 @@ dir = "${tomlStr(dir)}" # OKF bundle root, workspace-relative
 
 [display]
 title = "${tomlStr(title)}"    # <title> = "<name> — <title>"
-# badge = "OKFlight"             # brand label (stage About button + modal title)
+# badge = "OKFlight"             # brand label in the Settings → About dialog title
 # name = ""                      # header name override ("" = derive owner/repo)
 # date-format = "iso"            # "iso" | "us" | "international"
 # math = false                   # render LaTeX with KaTeX (adds ~1.3 MB to viz.html)

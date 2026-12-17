@@ -284,14 +284,15 @@ export function createVizState(model: VizModel) {
       if (viewport.width > 600) wide = !wide;
     },
     // Keep the last results position across sidebar unmounts, not reloads.
-    searchPosition: { query: "", top: 0 },
+    searchPosition: { query: "", top: 0, focusKey: "" },
     get searchHits() {
       return searchHits;
     },
     get excludedHits() {
       return hits.length - searchHits.length;
     },
-    openHit(h: Hit) {
+    openHit(h: Hit, keyboard = false) {
+      this.searchPosition.focusKey = keyboard && singlePanel ? `${h.kind}:${h.id}` : "";
       if (h.kind === "concept") this.selectConcept(h.id);
       else if (h.kind === "file") this.selectFile(h.id);
       else if (h.kind === "dir") this.selectDir(h.id);

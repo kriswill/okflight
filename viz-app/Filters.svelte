@@ -8,6 +8,14 @@
   let choices: HTMLDivElement;
   const types = $derived(viz.model.allTypes);
   const options = $derived(viz.phone ? types : [...types].sort((a, b) => a.localeCompare(b)));
+  const groups = $derived.by(() => {
+    const { groupOrder, groupTypes } = viz.model;
+    if (!groupOrder.length) return [{ name: "", members: options }];
+    const grouped = groupOrder.map((name) => ({ name, members: options.filter((t) => groupTypes[name]!.includes(t)) }));
+    const rest = options.filter((t) => !grouped.some((g) => g.members.includes(t)));
+    if (rest.length) grouped.push({ name: "", members: rest });
+    return grouped;
+  });
   const included = $derived(viz.hidden.size ? types.filter((t) => !viz.hidden.has(t)) : []);
   const appliedFacets = $derived(Object.entries(viz.facetSel).filter(([, v]) => v !== "all"));
   const active = $derived(!!viz.hidden.size || viz.facetActive);
@@ -15,14 +23,22 @@
   const visible = $derived(searching ? viz.searchHits.length : viz.visibleSorted.length);
   const label = (v: string) => (v === "macos" ? "macOS" : v === "linux" ? "Linux" : v);
   const without = (chosen: string[]) => (chosen.length ? types.filter((t) => !chosen.includes(t)) : []);
-  let draftTypes = $state<string[]>([]);
-  const chosen = $derived(viz.phone ? draftTypes : included);
+  // Store exclusions, not positive choices: old links may hide every type.
+  let draftHidden = $state<string[]>([]);
+  const chosen = $derived(
+    viz.phone ? (draftHidden.length ? types.filter((t) => !draftHidden.includes(t)) : []) : included,
+  );
+  let openedOnPhone = false;
+  $effect(() => {
+    if (open && viz.phone !== openedOnPhone) sheet.close();
+  });
   let draftFacets = $state<Record<string, string>>({});
   const facets = $derived(viz.phone ? draftFacets : viz.facetSel);
   let open = $state(false);
-  const count = $derived(open ? viz.previewCount(without(chosen), facets) : visible);
+  const count = $derived(open ? viz.previewCount(draftHidden, facets) : visible);
   function show() {
-    draftTypes = [...included];
+    openedOnPhone = viz.phone;
+    draftHidden = [...viz.hidden];
     draftFacets = { ...viz.facetSel };
     open = true;
     sheet.showModal();
@@ -30,16 +46,25 @@
   }
   function reset() {
     if (!viz.phone) return viz.resetFilters();
-    draftTypes = [];
+    draftHidden = [];
     draftFacets = {};
   }
-  function toggleType(t: string) {
-    const next = chosen.includes(t) ? chosen.filter((v) => v !== t) : [...chosen, t];
-    if (viz.phone) draftTypes = next;
-    else viz.applyFilters(without(next), viz.facetSel);
+  function toggle(members: string[], solo = false) {
+    const selected = new Set(chosen);
+    const all = members.every((t) => selected.has(t));
+    if (solo) {
+      const alone = all && selected.size === members.length;
+      selected.clear();
+      if (!alone) for (const t of members) selected.add(t);
+    } else {
+      for (const t of members) all ? selected.delete(t) : selected.add(t);
+    }
+    const hidden = without([...selected]);
+    if (viz.phone) draftHidden = hidden;
+    else viz.applyFilters(hidden, viz.facetSel);
   }
   function apply() {
-    viz.applyFilters(without(chosen), facets);
+    viz.applyFilters(draftHidden, facets);
     sheet.close();
   }
 </script>
@@ -130,24 +155,40 @@
       </div>
     {/each}
     <h3>Document types</h3>
-    {#if viz.phone}<p>Choose one or more. Leave empty to show all.</p>{/if}
-    <div class="chips" style:--rows={Math.max(1, Math.ceil(options.length / 2))}>
-      {#each options as t (t)}
-        {@const checked = chosen.includes(t)}
-        {@const matches = !viz.phone && open ? (viz.availableByType.get(t) ?? 0) : null}
+    {#if viz.phone}<p
+        >{draftHidden.length && !chosen.length
+          ? "All types hidden. Choose a type or reset to show all."
+          : "Choose one or more. Leave empty to show all."}</p
+      >{/if}
+    {#each groups as group}
+      {#if group.name}
+        {@const selected = group.members.filter((t) => chosen.includes(t)).length}
         <button
-          class:empty={matches === 0 && !checked}
-          aria-pressed={checked}
-          style:--dot={viz.colorOf(t)}
-          onclick={() => toggleType(t)}
+          class="type-group"
+          aria-pressed={selected === 0 ? false : selected === group.members.length ? true : "mixed"}
+          title="Toggle group · Alt-click to isolate"
+          onclick={(e) => toggle(group.members, e.altKey)}>{group.name}</button
         >
-          <span class="mark" aria-hidden="true"
-            >{#if checked}✓{:else}<i style:background="var(--dot)"></i>{/if}</span
-          >{t}
-          {#if matches !== null}<span class="type-count">{matches}</span>{/if}
-        </button>
-      {/each}
-    </div>
+      {/if}
+      <div class="chips" style:--rows={Math.max(1, Math.ceil(group.members.length / 2))}>
+        {#each group.members as t (t)}
+          {@const checked = chosen.includes(t)}
+          {@const matches = !viz.phone && open ? (viz.availableByType.get(t) ?? 0) : null}
+          <button
+            data-type={t}
+            class:empty={matches === 0 && !checked}
+            aria-pressed={checked}
+            style:--dot={viz.colorOf(t)}
+            onclick={() => toggle([t])}
+          >
+            <span class="mark" aria-hidden="true"
+              >{#if checked}✓{:else}<i style:background="var(--dot)"></i>{/if}</span
+            >{t}
+            {#if matches !== null}<span class="type-count">{matches}</span>{/if}
+          </button>
+        {/each}
+      </div>
+    {/each}
   </div>
   {#if viz.phone}
     <footer
@@ -233,6 +274,34 @@
   }
   p {
     margin: 0 0 12px;
+  }
+  .type-group {
+    width: 100%;
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 0 6px;
+    color: var(--ink-2);
+    font-weight: 600;
+  }
+  .type-group::before {
+    content: "";
+    height: 12px;
+    width: 12px;
+    border-radius: 3px;
+    box-shadow: inset 0 0 0 1px var(--ink-muted);
+  }
+  .type-group[aria-pressed="true"]::before {
+    background: var(--link);
+    box-shadow: none;
+  }
+  .type-group[aria-pressed="mixed"]::before {
+    background: linear-gradient(var(--link), var(--link)) center / 8px 2px no-repeat;
+  }
+  .type-group:hover {
+    background: var(--page);
+  }
+  .chips + .type-group {
+    margin-top: 6px;
   }
   .segments,
   .chips {

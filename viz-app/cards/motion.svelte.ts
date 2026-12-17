@@ -170,9 +170,6 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
     s.opacity = s.baseOpacity * (fromFade === undefined ? fade : fromFade + (fade - fromFade) * progress);
     s.scale = arcScale(eff, fadeEnd);
   };
-  const reprojectAll = () => {
-    for (const s of samples.values()) reproject(s);
-  };
 
   // The cursor spans both ranges so wheel, drag and chips
   // keep advancing until the last linked column runs out of content.
@@ -481,6 +478,18 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
     return !settled;
   };
 
+  // A wheel or resize can arrive between frames. Sample the current tween
+  // without advancing it, including exit offsets and the initial fade.
+  const reprojectAll = () => {
+    if (spec) {
+      step(0);
+      return;
+    }
+    for (const s of samples.values()) reproject(s);
+    computeArrows(1);
+    computeOverflow();
+  };
+
   return {
     get renderList() {
       return renderList;
@@ -613,8 +622,6 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
       if (next === scroll[side]) return;
       scroll[side] = next;
       reprojectAll();
-      computeArrows(spec ? easeOutCubic(Math.min(1, t)) : 1);
-      if (!spec) computeOverflow();
     },
 
     /** Visible half-extent along the band axis (world units), derived from
@@ -629,8 +636,6 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
       if (!flat) return;
       computeLimits(flat);
       reprojectAll();
-      computeArrows(spec ? easeOutCubic(Math.min(1, t)) : 1);
-      if (!spec) computeOverflow();
     },
     get window() {
       return { fadeStart, fadeEnd };

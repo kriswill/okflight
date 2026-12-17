@@ -12,8 +12,17 @@
     if (saved.query !== query) {
       saved.query = query;
       saved.top = 0;
+      saved.focusKey = "";
     }
-    if (scroller) scroller.scrollTop = saved.top;
+    if (!scroller) return;
+    scroller.scrollTop = saved.top;
+    if (saved.focusKey) {
+      const target = [...scroller.querySelectorAll<HTMLButtonElement>("button[data-hit]")].find(
+        (el) => el.dataset.hit === saved.focusKey,
+      );
+      saved.focusKey = "";
+      (target ?? document.getElementById("q"))?.focus({ preventScroll: true });
+    }
   });
 </script>
 

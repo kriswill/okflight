@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sourceRange } from "./search";
   import type { VizState } from "./state.svelte";
   const { viz }: { viz: VizState } = $props();
   const terms = $derived(viz.query.trim().toLowerCase().split(/\s+/));
@@ -6,7 +7,10 @@
     const lower = text.toLowerCase();
     for (const t of terms) {
       const i = lower.indexOf(t);
-      if (i >= 0) return [text.slice(0, i), text.slice(i, i + t.length), text.slice(i + t.length)];
+      if (i >= 0) {
+        const { start, end } = sourceRange(text, lower, i, t.length);
+        return [text.slice(0, start), text.slice(start, end), text.slice(end)];
+      }
     }
     return [text, "", ""];
   }
@@ -21,7 +25,8 @@
     <button
       style:--dot={hit.kind === "concept" ? viz.colorOf(hit.type) : "var(--ink-muted)"}
       class:current={hit.kind === "concept" && viz.selectedConcept?.id === hit.id}
-      onclick={() => viz.openHit(hit)}
+      data-hit={hit.kind + ":" + hit.id}
+      onclick={(e) => viz.openHit(hit, e.detail === 0)}
     >
       <small><span></span>{hit.type}</small>
       <strong>{@render highlighted(hit.title)}</strong>

@@ -68,17 +68,34 @@ function concept(n: ConceptNode) {
   const tags = Array.isArray(n.fm.tags) ? n.fm.tags.join(" ") : String(n.fm.tags ?? "");
   return entry("concept", n.id, n.title, n.type, n.body, n.desc, tags, metadata(n.fm));
 }
-function contextExcerpt(text: string, match: number, length: number) {
+// Lowercasing can expand one source character into multiple UTF-16 units
+// (e.g. İ). Only walk the original string when the lengths differ.
+export function sourceRange(text: string, folded: string, start: number, length: number) {
+  const end = start + length;
+  if (text.length === folded.length) return { start, end };
+  let source = 0,
+    offset = 0,
+    first = 0;
+  for (const char of text) {
+    if (offset <= start) first = source;
+    offset += char.toLowerCase().length;
+    source += char.length;
+    if (offset >= end) break;
+  }
+  return { start: first, end: source };
+}
+function contextExcerpt(text: string, folded: string, term: string) {
+  const { start: match, end: matchEnd } = sourceRange(text, folded, folded.indexOf(term), term.length);
   let start = Math.max(0, match - 28);
-  let end = Math.min(text.length, Math.max(start + 125, match + length));
+  let end = Math.min(text.length, Math.max(start + 125, matchEnd));
   // Trim only within the context. A long path may have no spaces at all.
   if (start && text[start - 1] !== " ") {
     const gap = text.slice(start, match).indexOf(" ");
     if (gap >= 0) start += gap + 1;
   }
   if (end < text.length && text[end] !== " ") {
-    const gap = text.slice(match + length, end).lastIndexOf(" ");
-    if (gap >= 0) end = match + length + gap;
+    const gap = text.slice(matchEnd, end).lastIndexOf(" ");
+    if (gap >= 0) end = matchEnd + gap;
   }
   return (start ? "…" : "") + text.slice(start, end).trim() + (end < text.length ? "…" : "");
 }
@@ -117,7 +134,7 @@ export function buildSearch(model: VizModel) {
       }
       if (rank < 0) continue;
       const text = parts[field]!;
-      const excerpt = field === 0 ? parts[4] || id : contextExcerpt(text, folded[field]!.indexOf(term), term.length);
+      const excerpt = field === 0 ? parts[4] || id : contextExcerpt(text, folded[field]!, term);
       if (folded[0] === q) rank = -2;
       else if (folded[0]!.startsWith(q)) rank = -1;
       hits.push({ kind, id, title, type, excerpt, rank });

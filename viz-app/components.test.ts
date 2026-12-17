@@ -2,7 +2,7 @@
 // there — see docs/svelt/learnings.md 2026-07-02).
 import { afterEach, describe, expect, test } from "bun:test";
 import { flushSync, mount, unmount } from "svelte";
-import AboutBadge from "./AboutBadge.svelte";
+import Settings from "./Settings.svelte";
 import AboutModal from "./AboutModal.svelte";
 import ConceptList from "./ConceptList.svelte";
 import { buildModel, type BuildStats } from "./data";
@@ -534,46 +534,24 @@ describe("Tooltip", () => {
   });
 });
 
-describe("ThemeToggle", () => {
-  const stage = () => {
-    const el = document.createElement("main");
-    document.body.appendChild(el);
-    return el;
-  };
-
-  test("button toggles viz.themeIndex and swaps icon/label", async () => {
-    const { default: ThemeToggle } = await import("./ThemeToggle.svelte");
-    localStorage.removeItem("okfVizTheme"); // isolate from other suites
-    document.documentElement.removeAttribute("style");
-    const state = createVizState(model());
-    mountC(ThemeToggle, { viz: state, stageEl: stage() });
-    const btn = document.getElementById("theme-toggle") as HTMLButtonElement;
-    expect(btn.textContent).toBe("☾");
-    expect(btn.getAttribute("aria-label")).toBe("Switch to dark theme");
-    expect(btn.style.right).toBe("16px"); // no panel open
-    btn.click();
+describe("Settings appearance", () => {
+  test("the gear exposes live theme choices and System restores device preferences", () => {
+    const viz = createVizState(model());
+    mountC(Sidebar, { viz });
+    document.querySelector<HTMLButtonElement>("#settings")!.click();
     flushSync();
-    expect(state.themeIndex).toBe(1);
-    expect(btn.textContent).toBe("☀");
-    expect(btn.getAttribute("aria-label")).toBe("Switch to light theme");
-    localStorage.removeItem("okfVizTheme");
-    document.documentElement.removeAttribute("style");
-  });
-
-  test("hugs the detail panel's left edge instead of the stage's while it's open", async () => {
-    const { default: ThemeToggle } = await import("./ThemeToggle.svelte");
-    const state = createVizState(model());
-    const el = stage();
-    Object.defineProperty(el, "clientWidth", { value: 1000, configurable: true });
-    mountC(ThemeToggle, { viz: state, stageEl: el });
-    const btn = document.getElementById("theme-toggle") as HTMLButtonElement;
-    expect(btn.style.right).toBe("16px");
-    state.selectConcept("a");
+    const [system, light, dark] = document.querySelectorAll<HTMLButtonElement>(".appearance button");
+    dark!.click();
     flushSync();
-    expect(btn.style.right).toBe("476px"); // default panel width (460) + 16
-    state.clearSelection();
+    expect(viz.themeChoice).toBe(1);
+    expect(dark!.getAttribute("aria-pressed")).toBe("true");
+    light!.click();
     flushSync();
-    expect(btn.style.right).toBe("16px");
+    expect(viz.themeChoice).toBe(0);
+    system!.click();
+    flushSync();
+    expect(viz.themeChoice).toBeNull();
+    expect(localStorage.getItem("okfVizTheme")).toBeNull();
   });
 });
 
@@ -727,7 +705,7 @@ describe("DetailPanel", () => {
 });
 
 describe("Sidebar", () => {
-  test("header names the repo — brand and (?) live on the stage's AboutBadge, not here", () => {
+  test("header names the repo and offers Settings rather than inline help", () => {
     const state = createVizState(
       buildModel({ nodes: [node("a", "Decision", "Alpha")], edges: [], repoUrl: "https://github.com/acme/widgets" }),
     );
@@ -765,11 +743,18 @@ describe("Sidebar", () => {
   });
 });
 
-describe("AboutBadge", () => {
+describe("Settings → About", () => {
+  function openAbout() {
+    document.querySelector<HTMLButtonElement>("#settings")!.click();
+    flushSync();
+    document.querySelector<HTMLButtonElement>(".preferences .about")!.click();
+    flushSync();
+  }
   test("the stock badge renders as the two-tone OKFlight wordmark; a custom badge stays plain", () => {
     const stock = createVizState(buildModel({ nodes: [node("a", "Decision", "Alpha")], edges: [] }));
-    mountC(AboutBadge, { viz: stock });
-    const brand = document.querySelector("#about-badge .brand")!;
+    mountC(Settings, { viz: stock });
+    openAbout();
+    const brand = document.querySelector(".modal .badge")!;
     expect(brand.textContent).toBe("OKFlight"); // no stray whitespace between the tone spans
     expect([...brand.querySelectorAll("span")].map((s) => s.textContent)).toEqual(["OKF", "light"]);
     cleanup?.();
@@ -779,18 +764,18 @@ describe("AboutBadge", () => {
     const custom = createVizState(
       buildModel({ nodes: [node("a", "Decision", "Alpha")], edges: [], cfg: { display: { badge: "KB map" } } }),
     );
-    mountC(AboutBadge, { viz: custom });
-    const customBrand = document.querySelector("#about-badge .brand")!;
+    mountC(Settings, { viz: custom });
+    openAbout();
+    const customBrand = document.querySelector(".modal .badge")!;
     expect(customBrand.textContent).toBe("KB map");
     expect(customBrand.querySelector("span")).toBeNull();
   });
 
   test("clicking it opens the About modal with the explainer; Escape closes it", () => {
     const state = createVizState(statsModel());
-    mountC(AboutBadge, { viz: state });
+    mountC(Settings, { viz: state });
     expect(document.querySelector("[role=dialog]")).toBeNull();
-    (document.querySelector("#about-badge") as HTMLElement).click();
-    flushSync();
+    openAbout();
     expect(document.querySelector("[role=dialog] .about")!.textContent).toContain("Open Knowledge Format");
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     flushSync();
@@ -805,9 +790,8 @@ describe("AboutBadge", () => {
         cfg: { display: { name: "my/kb", "about-html": "custom <b>about</b>" } },
       }),
     );
-    mountC(AboutBadge, { viz: state });
-    (document.querySelector("#about-badge") as HTMLElement).click();
-    flushSync();
+    mountC(Settings, { viz: state });
+    openAbout();
     expect(document.querySelector("[role=dialog] .about")!.innerHTML).toContain("custom <b>about</b>");
   });
 });
@@ -1152,4 +1136,13 @@ test("file search shows escaped source as literal text, without highlighter wrap
   viz.query = "noopener";
   flushSync();
   expect(viz.searchHits).toHaveLength(0);
+});
+
+test("Unicode expansions do not displace title or excerpt marks", () => {
+  const viz = createVizState(
+    buildModel({ nodes: [node("a", "Note", "İİx"), node("b", "Note", "Other", { body: "İİx rest" })], edges: [] }),
+  );
+  viz.query = "x";
+  mountC(Sidebar, { viz });
+  expect([...document.querySelectorAll("#results mark")].map((el) => el.textContent)).toEqual(["x", "x"]);
 });

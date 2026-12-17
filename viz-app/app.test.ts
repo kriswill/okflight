@@ -288,3 +288,140 @@ describe("cards view mode", () => {
     expect(okf.view).toBe("graph");
   });
 });
+
+describe("Explore filter controls", () => {
+  function setup(width: number, hash = "#c/decisions/a") {
+    location.hash = hash;
+    const viz = createVizState(
+      buildModel({
+        nodes: [
+          node("decisions/a", "Decision", "Match A"),
+          node("modules/b", "Alpha Module", "Match B"),
+          node("patterns/c", "Pattern", "Match C"),
+          node("modules/d", "Alpha Module", "Match D"),
+        ],
+        edges: [{ s: "decisions/a", t: "modules/b" }],
+        cfg: cfg(),
+      }),
+    );
+    mountApp(viz);
+    viz.resize(width, 800);
+    viz.showExplorer(true);
+    flushSync();
+    return viz;
+  }
+  const button = (sel: string) => document.querySelector<HTMLButtonElement>(sel)!;
+  function click(sel: string) {
+    button(sel).click();
+    flushSync();
+  }
+  const filters = 'dialog[aria-label="Filters"]';
+  const platform = '.segments[aria-label="platform"]';
+  const linux = platform + " button:last-child";
+  const decision = '.chips button[data-type="Decision"]';
+  const preview = () => button(".apply").textContent!.split(/\s+/).join(" ");
+  const module = '.chips button[data-type="Alpha Module"]';
+  test("live groups, counts, filters and URL follow the selected neighborhood or the search", () => {
+    const viz = setup(1440);
+    click(".filters");
+    expect([...document.querySelectorAll(".type-group")].map((b) => b.textContent?.trim())).toEqual([
+      "Knowledge",
+      "System",
+    ]);
+    expect(button(module).querySelector(".type-count")!.textContent).toBe("1");
+    viz.query = "match";
+    flushSync();
+    expect(button(module).querySelector(".type-count")!.textContent).toBe("2");
+    click(decision);
+    expect(button(decision).getAttribute("aria-pressed")).toBe("true");
+    expect(viz.searchHits.map((h) => h.id)).toEqual(["decisions/a"]);
+    expect(location.hash).toContain("hide=");
+    click(".type-group");
+    expect(viz.searchHits.map((h) => h.id)).toEqual(["decisions/a", "patterns/c"]);
+    click(".type-group");
+    expect(viz.searchHits.length).toBe(4);
+    click(module);
+    button(".type-group").dispatchEvent(new MouseEvent("click", { altKey: true, bubbles: true }));
+    flushSync();
+    expect(viz.searchHits.map((h) => h.id)).toEqual(["decisions/a", "patterns/c"]);
+    click(".choices .reset");
+    click(linux);
+    expect(location.hash).toContain("platform=linux");
+    expect(button(module).querySelector(".type-count")!.textContent).toBe("0");
+    expect(document.querySelectorAll("#results strong")).toHaveLength(2);
+    expect(viz.searchHits.map((h) => h.id)).toEqual(["decisions/a", "patterns/c"]);
+  });
+  test("rotation closes the flyout without losing live choices or applying a draft", () => {
+    const viz = setup(844);
+    click(".filters");
+    click(decision);
+    click(linux);
+    const live = location.hash;
+    viz.resize(390, 844);
+    flushSync();
+    expect(document.querySelector(filters + "[open]")).toBeNull();
+    click(".filters");
+    expect(button(decision).getAttribute("aria-pressed")).toBe("true");
+    expect(button(linux).getAttribute("aria-pressed")).toBe("true");
+    click(".apply");
+    expect(location.hash).toBe(live);
+    click(".filters");
+    click(filters + " .action");
+    viz.resize(844, 390);
+    flushSync();
+    expect(document.querySelector(filters + "[open]")).toBeNull();
+    expect(location.hash).toBe(live);
+    expect([...viz.hidden].sort()).toEqual(["Alpha Module", "Pattern"]);
+  });
+  test("phone draft previews group and facet choices, cancel discards them and Show commits them", () => {
+    const viz = setup(390, "#?q=match");
+    const before = location.hash;
+    click(".filters");
+    click(".type-group");
+    click(linux);
+    expect(preview()).toContain("2 results");
+    expect(viz.searchHits.length).toBe(4);
+    expect(location.hash).toBe(before);
+    click(filters + " .leading");
+    click(".filters");
+    expect(preview()).toContain("4 results");
+    click(decision);
+    click(linux);
+    click(".apply");
+    expect(viz.searchHits.map((h) => h.id)).toEqual(["decisions/a"]);
+    expect(location.hash).toContain("platform=linux");
+    expect(location.hash).toContain("hide=");
+  });
+  test("keyboard Back restores the originating result or Search when the hit disappears", () => {
+    const viz = setup(390, "#?q=match");
+    const hit = '[data-hit="concept:modules/b"]';
+    click(hit);
+    expect(document.querySelector("#side")).toBeNull();
+    click("#panel .close");
+    expect(document.activeElement).toBe(button(hit));
+    click(hit);
+    viz.toggleType("Alpha Module");
+    flushSync();
+    click("#panel .close");
+    expect(document.activeElement).toBe(document.querySelector("#q"));
+  });
+  test("unchanged Show and facet-only edits preserve shared links hiding every type", () => {
+    const viz = setup(390, "#?hide=Alpha+Module%2CDecision%2CPattern");
+    expect(viz.hidden.size).toBe(3);
+    click(".filters");
+    expect(preview()).toContain("0 documents");
+    click(".apply");
+    expect(viz.hidden.size).toBe(3);
+    click(".filters");
+    click(linux);
+    click(".apply");
+    expect(viz.hidden.size).toBe(3);
+    expect(location.hash).toContain("hide=");
+    click(".filters");
+    click(filters + " .action");
+    expect(viz.hidden.size).toBe(3);
+    click(".apply");
+    expect(viz.hidden.size).toBe(0);
+    expect(viz.facetActive).toBe(false);
+  });
+});

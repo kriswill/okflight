@@ -55,3 +55,10 @@ test("excerpts trim partial words without losing matches inside long paths", () 
   expect(hits[1]!.excerpt).toContain("/needle/");
   expect(hits[1]!.excerpt.length).toBeLessThanOrEqual(127);
 });
+
+test("excerpt offsets survive Unicode lowercase expansions before a match", () => {
+  const search = buildSearch(
+    buildModel({ nodes: [node("a", "Note", "Alpha", { body: "İİ" + "a".repeat(32) + "x rest" })], edges: [] }),
+  );
+  expect(search("x")[0]!.excerpt).toContain("x rest");
+});

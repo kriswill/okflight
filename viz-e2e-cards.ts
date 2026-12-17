@@ -731,7 +731,46 @@ try {
           () => !document.documentElement.style.colorScheme && localStorage.getItem("okfVizTheme") === null,
         ),
       );
+      await page.click(".preferences .about");
+      await page.click(".overlay [role=tab]:last-child");
+      await page.click(".overlay details.lic:last-child summary");
+      check(
+        `Settings opens an embedded license at ${width}px`,
+        await page.$eval(".overlay details.lic[open] pre", (el) => !!el.textContent?.trim()),
+      );
+      await page.keyboard.press("Escape");
+      check(
+        `Escape returns to Settings at ${width}px`,
+        !!(await page.$('dialog[open][aria-label="Settings"]')) && !(await page.$(".overlay")),
+      );
       await page.click("dialog[open] .action");
+      await page.click(".filters");
+      await page.click(".chips button");
+      await page.keyboard.press("Escape");
+      await page.click(".filters");
+      check(
+        `Escape discards phone filter draft at ${width}px`,
+        !(await page.$('.chips button[aria-pressed="true"]')) && !(await page.$(".applied")),
+      );
+      await page.click("dialog[open] .leading");
+      await page.type("#q", "hub");
+      const hit = '[data-hit="concept:in-a"]';
+      await page.waitForSelector(hit, { timeout: 4000 });
+      await page.$eval(hit, (el) => el.scrollIntoView({ block: "center" }));
+      await page.focus(hit);
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
+      const y = await page.$eval(hit, (el) => el.getBoundingClientRect().y);
+      await page.keyboard.press("Enter");
+      await page.waitForSelector("#panel", { visible: true, timeout: 4000 });
+      await page.click("#panel .close");
+      check(
+        `Back restores the keyboard result without moving it at ${width}px`,
+        await page.$eval(
+          hit,
+          (el, top) => document.activeElement === el && Math.abs(el.getBoundingClientRect().y - top) < 1,
+          y,
+        ),
+      );
       await page.click("#cards-tab");
       check(
         `phone layout controls are directly available at ${width}px`,

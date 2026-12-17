@@ -362,8 +362,8 @@ describe("scroll", () => {
       });
     }
   }
-  test("offset secondary cluster uses only its actual excess when parents fit", () => {
-    const layout = layoutCards(
+  const secondaryCluster = (compactOuter: boolean) =>
+    layoutCards(
       {
         focusId: "f",
         root: false,
@@ -372,8 +372,33 @@ describe("scroll", () => {
         out1: [],
         out2: [],
       },
-      { flow: "h", compactOuter: true },
+      { flow: "h", compactOuter },
     );
+  test("scroll and resize during reflow preserve eased offsets and fades", () => {
+    const m = createCardMotion({ reducedMotion: () => false });
+    m.setWindow(426);
+    m.setLayout(secondaryCluster(false), "h");
+    m.setLayout(secondaryCluster(true), "h");
+    for (const dt of [0, DURATION_MS / 3]) {
+      m.step(dt);
+      const before = m.sample("c6")!.effBand;
+      m.scrollBy("in", 1);
+      close(m.sample("c6")!.effBand, before - 1);
+      for (const resize of [false, true]) {
+        if (resize) m.setWindow(424 + dt / DURATION_MS);
+        const pose = () =>
+          ["c0", "c6", "c13"].map((id) => {
+            const s = m.sample(id)!;
+            return [s.effBand, s.opacity];
+          });
+        const snapshot = pose();
+        m.step(0);
+        expect(pose()).toEqual(snapshot);
+      }
+    }
+  });
+  test("offset secondary cluster uses only its actual excess when parents fit", () => {
+    const layout = secondaryCluster(true);
     const m = createCardMotion();
     m.setLayout(layout, "h");
     m.setWindow(441);

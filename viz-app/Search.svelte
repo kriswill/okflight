@@ -24,7 +24,7 @@
     onkeydown={(e) => {
       if (e.key === "Enter" && !e.isComposing && viz.searchHits[0]) {
         e.preventDefault();
-        viz.openHit(viz.searchHits[0]);
+        viz.openHit(viz.searchHits[0], true);
       } else if (e.key === "Escape") {
         if (viz.query) {
           e.preventDefault();

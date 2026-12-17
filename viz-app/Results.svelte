@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sourceRange } from "./search";
   import type { VizState } from "./state.svelte";
   const { viz }: { viz: VizState } = $props();
   const terms = $derived(viz.query.trim().toLowerCase().split(/\s+/));
@@ -6,7 +7,10 @@
     const lower = text.toLowerCase();
     for (const t of terms) {
       const i = lower.indexOf(t);
-      if (i >= 0) return [text.slice(0, i), text.slice(i, i + t.length), text.slice(i + t.length)];
+      if (i >= 0) {
+        const { start, end } = sourceRange(text, lower, i, t.length);
+        return [text.slice(0, start), text.slice(start, end), text.slice(end)];
+      }
     }
     return [text, "", ""];
   }
@@ -19,13 +23,12 @@
     >{/if}
   {#each viz.searchHits as hit (hit.kind + ":" + hit.id)}
     <button
+      style:--dot={hit.kind === "concept" ? viz.colorOf(hit.type) : "var(--ink-muted)"}
       class:current={hit.kind === "concept" && viz.selectedConcept?.id === hit.id}
-      onclick={() => viz.openHit(hit)}
+      data-hit={hit.kind + ":" + hit.id}
+      onclick={(e) => viz.openHit(hit, e.detail === 0 ? "result" : "pointer")}
     >
-      <small
-        ><span style:background={hit.kind === "concept" ? viz.colorOf(hit.type) : "var(--ink-muted)"}
-        ></span>{hit.type}</small
-      >
+      <small><span></span>{hit.type}</small>
       <strong>{@render highlighted(hit.title)}</strong>
       {#if hit.excerpt}<div>{@render highlighted(hit.excerpt)}</div>{/if}
     </button>
@@ -50,13 +53,16 @@
     border-bottom: 1px solid var(--grid);
     color: var(--ink-1);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--text-sm);
     cursor: pointer;
     overflow-wrap: anywhere;
   }
-  button:hover,
+  button:hover:not(.current) {
+    background: var(--row-hover);
+    border-radius: 6px;
+  }
   button.current {
-    background: var(--page);
+    background: color-mix(in srgb, var(--dot) var(--selection-tint), var(--surface-1));
     border-radius: 6px;
   }
   small {
@@ -64,9 +70,13 @@
     align-items: center;
     gap: 6px;
     color: var(--ink-2);
-    font-size: 11px;
+    font-size: var(--text-caption);
+  }
+  button.current small span {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--dot) 70%, var(--ink-1));
   }
   small span {
+    background: var(--dot);
     height: 7px;
     width: 7px;
     border-radius: 50%;
@@ -78,7 +88,7 @@
   }
   div {
     color: var(--ink-2);
-    font-size: 12px;
+    font-size: var(--text-xs);
     line-height: 1.45;
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -88,11 +98,11 @@
   }
   mark {
     color: var(--ink-1);
-    background: color-mix(in srgb, var(--link) 26%, transparent);
+    background: color-mix(in srgb, #f2b544 34%, transparent);
     border-radius: 2px;
   }
   p {
-    font-size: 13px;
+    font-size: var(--text-sm);
     padding: 6px;
     overflow-wrap: anywhere;
   }

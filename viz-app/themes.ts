@@ -49,15 +49,19 @@ const CURATED_THEMES: ThemeDef[] = [
     gen: { l: 0.55, c: 0.13 },
     vars: {
       "color-scheme": "light",
-      "--surface-1": "#faf9f4",
-      "--page": "#f3f2ec",
-      "--ink-1": "#0b0b0b",
-      "--ink-2": "#52514e",
-      "--ink-muted": "#898781",
-      "--grid": "#ddddd3",
-      "--baseline": "#c0bfb2",
-      "--link": "#256abf",
-      "--tok-c": "#898781",
+      "--surface-1": "#f6f6f7",
+      "--shelf": "#f6f6f7",
+      "--page": "#ffffff",
+      "--canvas": "#f6f6f7",
+      "--selection-tint": "14%",
+      "--row-hover": "#e8e9ed",
+      "--ink-1": "#121316",
+      "--ink-2": "#51545b",
+      "--ink-muted": "#686b72",
+      "--grid": "#e1e2e5",
+      "--baseline": "#c4c6ca",
+      "--link": "#1c67c8",
+      "--tok-c": "#686b72",
       "--tok-s": "#0b7a4e",
       "--tok-k": "#4a3aa7",
       "--tok-n": "#9a5b00",
@@ -80,15 +84,19 @@ const CURATED_THEMES: ThemeDef[] = [
     gen: { l: 0.6, c: 0.13 },
     vars: {
       "color-scheme": "dark",
-      "--surface-1": "#1a1a19",
-      "--page": "#0d0d0d",
-      "--ink-1": "#ffffff",
-      "--ink-2": "#c3c2b7",
-      "--ink-muted": "#898781",
-      "--grid": "#2c2c2a",
-      "--baseline": "#383835",
-      "--link": "#6da7ec",
-      "--tok-c": "#898781",
+      "--surface-1": "#141518",
+      "--shelf": "#0c0d10",
+      "--page": "#0f1013",
+      "--canvas": "#050608",
+      "--selection-tint": "20%",
+      "--row-hover": "#20232a",
+      "--ink-1": "#e6e7e9",
+      "--ink-2": "#c2c5cc",
+      "--ink-muted": "#8b8e94",
+      "--grid": "#26282c",
+      "--baseline": "#4b4e53",
+      "--link": "#4c9aff",
+      "--tok-c": "#8b8e94",
       "--tok-s": "#2fbe8b",
       "--tok-k": "#9085e9",
       "--tok-n": "#d99a1f",
@@ -113,8 +121,13 @@ export const THEMES: ThemeDef[] = CURATED_THEMES.map((t) => ({ ...t, vars: exten
 /** Index the toggle rests at when the user hasn't picked a theme. */
 export const defaultThemeIndex = (dark: boolean) => (dark ? 1 : 0);
 
-export function applyThemeVars(i: number) {
+export function applyThemeVars(i: number | null) {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
-  for (const [k, v] of Object.entries(THEMES[i]!.vars)) root.style.setProperty(k, v);
+  if (i === null) {
+    // Let the shell's prefers-color-scheme rules take over again.
+    for (const k of Object.keys(THEMES[0]!.vars)) root.style.removeProperty(k);
+  } else {
+    for (const [k, v] of Object.entries(THEMES[i]!.vars)) root.style.setProperty(k, v);
+  }
 }

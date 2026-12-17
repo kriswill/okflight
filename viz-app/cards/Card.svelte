@@ -12,6 +12,7 @@
   import { T, useThrelte } from "@threlte/core";
   import * as THREE from "three";
   import { makeCardFace } from "./cardFace";
+  import type { CardFlow } from "./cardLayout";
   import type { CardRefs } from "./CardsScene.svelte";
   import type { RenderEntry } from "./motion.svelte";
 
@@ -22,12 +23,13 @@
     desc: string;
     /** Structural (dir/root) card: outline face, no 3D slab behind it. */
     outline?: boolean;
+    focusFlow?: CardFlow;
     /** Page ink for outline faces. */
     ink?: string;
     /** Scene registry hook; returns the unregister cleanup. */
     registerCard: (id: string, refs: CardRefs) => () => void;
   }
-  const { entry, bg, title, desc, outline = false, ink, registerCard }: Props = $props();
+  const { entry, bg, title, desc, outline = false, focusFlow, ink, registerCard }: Props = $props();
 
   const { invalidate } = useThrelte();
 
@@ -60,6 +62,7 @@
       desc,
       bg,
       outline,
+      focusFlow,
       ink,
       w: entry.w,
       h: entry.h,

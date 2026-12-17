@@ -6,7 +6,7 @@
 
 /** Sidebar.svelte's #side is an absolute overlay of this width — CSS and JS
  *  can't share a literal, so every JS consumer imports this one. */
-export const SIDEBAR_W = 260;
+export const SIDEBAR_W = 280;
 
 /** Projection-center x offset in px (the setViewOffset x argument). */
 export const viewOffsetX = (leftInset: number, rightInset: number): number => (rightInset - leftInset) / 2;

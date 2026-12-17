@@ -50,6 +50,7 @@ interface Probe {
   darkBg: boolean;
   bloomIntensity: number;
   visibleLabelCount: number;
+  labelOpacities: (number | null)[];
   labelTextureCount: number;
   visibleLabelTextures: (string | null)[];
   dimmedCount: number;
@@ -74,6 +75,7 @@ const probe = (page: Page): Promise<Probe> =>
         darkBg: p.darkBg,
         bloomIntensity: p.bloomIntensity,
         visibleLabelCount: p.visibleLabelCount,
+        labelOpacities: p.labelOpacities,
         labelTextureCount: p.labelTextureCount,
         visibleLabelTextures: p.visibleLabelTextures,
         dimmedCount: p.dimmedCount,
@@ -137,9 +139,36 @@ try {
   check("no selection, nothing dimmed, not flying", p.selected === null && p.dimmedCount === 0 && p.flying === false);
   check("resident labels: exactly the top-28 by degree", p.visibleLabelCount === 28, `got ${p.visibleLabelCount}`);
   check("only resident labels allocate textures at startup", p.labelTextureCount === p.visibleLabelCount);
-  check("sidebar-only view shift recenters left of center", p.viewOffsetX === -130, `got ${p.viewOffsetX}`);
-  check("bloom follows the theme", p.bloomIntensity === (p.darkBg ? 1.95 : 0));
+  check("sidebar-only view shift recenters left of center", p.viewOffsetX === -140, `got ${p.viewOffsetX}`);
+  check("bloom follows the theme", p.bloomIntensity === (p.darkBg ? 1.5 : 0));
   const startDark = p.darkBg;
+
+  // At the fitted camera these resident titles overlap. Keep the camera still
+  // so only the selected-title protection can drive a label below 0.55.
+  const selectedTitle = await nodeIndex(page, "decisions/adr-003");
+  const residents = p.labelOpacities;
+  await page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (window as any).__okf.select("decisions/adr-003", false);
+  });
+  await settle(page);
+  await settle(page);
+  const protectedLabels = (await probe(page)).labelOpacities;
+  const faded = protectedLabels.flatMap((value, i) =>
+    value !== null && value < 0.55 && residents[i] === 1 ? [i] : [],
+  );
+  check(
+    "overlapping resident labels fade but the selected title remains opaque",
+    faded.length > 0 && protectedLabels[selectedTitle] === 1,
+  );
+  await page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (window as any).__okf.select("__none__");
+  });
+  await settle(page);
+  await settle(page);
+  const restored = (await probe(page)).labelOpacities;
+  check("clearing the selection restores faded labels", faded.length > 0 && faded.every((i) => restored[i] === 1));
 
   console.log("2. select flies: eased convergence, panel view shift, hero framing");
   const hubIdx = await nodeIndex(page, "hub");
@@ -152,7 +181,7 @@ try {
   await settleFly(page);
   p = await probe(page);
   check("selection recorded", p.selected === hubIdx);
-  check("panel open shifts the projection right of center", p.viewOffsetX === 100, `got ${p.viewOffsetX}`);
+  check("panel open shifts the projection right of center", p.viewOffsetX === 90, `got ${p.viewOffsetX}`);
   check(
     "fly lands the target on the node",
     Math.hypot(p.target.x - p.camPos.x, p.target.y - p.camPos.y) >= 0 && p.flying === false,
@@ -166,7 +195,7 @@ try {
     });
   check(
     "hero centers in the unobstructed strip",
-    Math.abs(hubPx.x - 600) < 2 && Math.abs(hubPx.y - (await stageCenterY())) < 2,
+    Math.abs(hubPx.x - 610) < 2 && Math.abs(hubPx.y - (await stageCenterY())) < 2,
     JSON.stringify(hubPx),
   );
   check(
@@ -203,7 +232,9 @@ try {
 
   console.log("4. theme flip repaints: bloom + darkBg swap in place");
   const beforeInk = p.visibleLabelTextures;
-  await page.click("#theme-toggle");
+  await page.click("#settings");
+  await page.click(startDark ? ".appearance button:nth-child(2)" : ".appearance button:last-child");
+  await page.keyboard.press("Escape");
   await settle(page);
   p = await probe(page);
   check(
@@ -216,11 +247,13 @@ try {
     p.visibleLabelTextures.some((id, i) => id && beforeInk[i] && id !== beforeInk[i]),
   );
   check("darkBg flips with the theme", p.darkBg === !startDark);
-  check("bloom follows: 1.95 dark, 0 light", p.bloomIntensity === (p.darkBg ? 1.95 : 0));
-  await page.click("#theme-toggle");
+  check("bloom follows: 1.5 dark, 0 light", p.bloomIntensity === (p.darkBg ? 1.5 : 0));
+  await page.click("#settings");
+  await page.click(".appearance button:first-child");
+  await page.keyboard.press("Escape");
   await settle(page);
   p = await probe(page);
-  check("flip back restores", p.darkBg === startDark && p.bloomIntensity === (startDark ? 1.95 : 0));
+  check("flip back restores", p.darkBg === startDark && p.bloomIntensity === (startDark ? 1.5 : 0));
 
   console.log("5. hide-type dims nodes and their labels");
   await page.evaluate(() => {
@@ -261,7 +294,7 @@ try {
   await settle(page);
   p = await probe(page);
   check("selection cleared", p.selected === null);
-  check("view shift returns to the sidebar-only offset", p.viewOffsetX === -130, `got ${p.viewOffsetX}`);
+  check("view shift returns to the sidebar-only offset", p.viewOffsetX === -140, `got ${p.viewOffsetX}`);
 
   console.log("6b. idle scene renders 0 fps (on-demand rendering, sleep-at-idle sim)");
   // Only meaningful on the Threlte handle (the legacy scene free-ran its RAF).
@@ -329,7 +362,7 @@ try {
   const hubPx3 = await project(page, "hub");
   check(
     "deep-linked selection lands selected + centered",
-    p.selected === hubIdx && Math.abs(hubPx3.x - 600) < 2 && Math.abs(hubPx3.y - (await stageCenterY())) < 2,
+    p.selected === hubIdx && Math.abs(hubPx3.x - 610) < 2 && Math.abs(hubPx3.y - (await stageCenterY())) < 2,
     JSON.stringify({ selected: p.selected, px: hubPx3 }),
   );
 

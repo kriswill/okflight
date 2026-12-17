@@ -5,11 +5,20 @@
 // only: happy-dom has no real 2D text metrics.
 import * as THREE from "three";
 import { relLuminance } from "../color";
+import type { CardFlow } from "./cardLayout";
 import { wrapLines } from "./cardText";
 
 /** Readable ink for a #rrggbb background by WCAG relative luminance. */
 export function inkFor(hex: string): string {
   return relLuminance(hex) > 0.45 ? "#16181d" : "#f6f7f9";
+}
+
+/** A light color-burn pass of each sRGB ink over itself, at 22% strength. */
+export function burnInk(hex: string): string {
+  const color = new THREE.Color(hex).convertLinearToSRGB();
+  const burn = (x: number) => 0.78 * x + 0.22 * (x > 0.5 ? 1 - (1 - x) / x : 0);
+  color.setRGB(burn(color.r), burn(color.g), burn(color.b));
+  return `#${color.getHexString(THREE.LinearSRGBColorSpace)}`;
 }
 
 export interface CardFaceOpts {
@@ -28,6 +37,7 @@ export interface CardFaceOpts {
   /** Structural (dir/root) card: transparent body, `bg`-colored border,
    *  text in `ink` — reads as a waypoint, not a document. */
   outline?: boolean;
+  focusFlow?: CardFlow;
   /** Text color for outline faces (the page ink; solid faces derive theirs
    *  from `bg` contrast). */
   ink?: string;
@@ -105,6 +115,7 @@ export function makeCardFace(o: CardFaceOpts): THREE.CanvasTexture {
   canvas.height = H;
   const ctx = canvas.getContext("2d")!;
   const ink = o.outline ? (o.ink ?? inkFor(o.bg)) : inkFor(o.bg);
+  const lightFocus = o.outline && o.focusFlow && relLuminance(ink) < 0.45;
   const r = CARD_RADIUS * s;
 
   if (o.outline) {
@@ -117,7 +128,30 @@ export function makeCardFace(o: CardFaceOpts): THREE.CanvasTexture {
     ctx.globalAlpha = 0.08;
     ctx.fill();
     ctx.globalAlpha = 1;
-    ctx.strokeStyle = o.bg;
+    const border = o.focusFlow ? `color-mix(in srgb, ${o.bg} 70%, ${ink})` : o.bg;
+    if (o.focusFlow && !lightFocus) {
+      // A shallow elliptical wash on the two edges without connectors.
+      ctx.save();
+      ctx.clip();
+      ctx.translate(W / 2, H / 2);
+      const horizontal = o.focusFlow === "h";
+      if (!horizontal) ctx.rotate(Math.PI / 2);
+      const half = (horizontal ? H : W) / 2;
+      const depth = 16 * s;
+      ctx.scale((horizontal ? W : H) / 2, depth);
+      ctx.globalAlpha = 0.72;
+      for (const sign of [-1, 1]) {
+        const y = (sign * half) / depth;
+        const glow = ctx.createRadialGradient(0, y, 0, 0, y, 1);
+        glow.addColorStop(0.2, border);
+        glow.addColorStop(0.6, `color-mix(in srgb, ${o.bg} 38%, transparent)`);
+        glow.addColorStop(1, "transparent");
+        ctx.fillStyle = glow;
+        ctx.fillRect(-1, y - 1, 2, 2);
+      }
+      ctx.restore();
+    }
+    ctx.strokeStyle = border;
     ctx.lineWidth = lw;
     ctx.stroke();
   } else {
@@ -135,24 +169,25 @@ export function makeCardFace(o: CardFaceOpts): THREE.CanvasTexture {
     ctx.globalAlpha = 1;
   }
 
-  const padX = 12 * s;
+  const padX = (o.focusFlow ? 16 : 12) * s;
+  const titleSize = o.focusFlow ? 16 : 15;
   const maxW = W - padX * 2;
   const font = (px: number, weight: number) =>
     (ctx.font = `${weight} ${Math.round(px * s)}px ui-sans-serif, system-ui, -apple-system, sans-serif`);
-  ctx.fillStyle = ink;
+  ctx.fillStyle = lightFocus ? "#181818" : ink;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
-  font(15, 600);
+  font(titleSize, 600);
   const titleLines = wrapLines(o.title, maxW, (t) => ctx.measureText(t).width, 2);
   font(12, 400);
   const descLines = o.desc ? wrapLines(o.desc, maxW, (t) => ctx.measureText(t).width, 2) : [];
 
-  const titleLh = 19 * s;
+  const titleLh = (titleSize + 4) * s;
   const descLh = 15 * s;
   const block = titleLines.length * titleLh + descLines.length * descLh + (descLines.length ? 4 * s : 0);
   let y = (H - block) / 2 + titleLh / 2;
-  font(15, 600);
+  font(titleSize, 600);
   for (const line of titleLines) {
     ctx.fillText(line, W / 2, y);
     y += titleLh;
@@ -160,7 +195,8 @@ export function makeCardFace(o: CardFaceOpts): THREE.CanvasTexture {
   if (descLines.length) {
     y += 4 * s - (titleLh - descLh) / 2;
     font(12, 400);
-    ctx.globalAlpha = 0.75;
+    if (lightFocus) ctx.fillStyle = "#454545";
+    else ctx.globalAlpha = 0.75;
     for (const line of descLines) {
       ctx.fillText(line, W / 2, y);
       y += descLh;

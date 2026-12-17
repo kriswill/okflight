@@ -58,7 +58,7 @@ export function createGraphMotion(): GraphMotion {
     step(dtMs, camPos, target) {
       if (!fly) return false;
       fly.t = Math.min(1, fly.t + dtMs / FLY_MS);
-      const e = 1 - Math.pow(1 - fly.t, 3);
+      const e = THREE.MathUtils.smoothstep(fly.t, 0, 1);
       // Absolute interpolation lands exactly on the node, so any manual pan
       // offset is flown out rather than carried over (which clipped labels).
       camPos.lerpVectors(fly.fromPos, fly.toPos, e);

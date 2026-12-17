@@ -36,8 +36,9 @@
            color starts at the fork and runs past any expanded descendants. -->
       <svg class="stem" aria-hidden="true">
         <!-- Paint the continuation first so the sibling elbow stays on top. -->
-        {#if next}<line x1="2" y1="8" x2="2" y2="100%" stroke={viz.colorOf(next.node.type)} />{/if}
-        <path d={index === 0 ? "M2 -8 V8 Q2 14 8 14 H10" : "M2 0 V8 Q2 14 8 14 H10"} stroke="var(--dot)" />
+        {#if next}<line x1="2" y1="0" x2="2" y2="100%" stroke={viz.colorOf(next.node.type)} />{/if}
+        {#if index === 0}<rect class="trunk" x="1.25" width="1.5" fill="var(--dot)" />{/if}
+        <path d="M2 0 Q2 6 8 6 H10" stroke="var(--dot)" />
       </svg>
     {/if}
     {@render row(t.node)}
@@ -69,37 +70,47 @@
   #list {
     border-top: 1px solid var(--grid);
     padding-top: 10px;
-    /* Dot centers are (8,14) within each 28px row, independent of font metrics. */
+    /* Each elbow ends 6px below its origin, at the center of the label. */
+    font-size: var(--text-md);
+    line-height: calc(18 / 14);
+    --row-pad: 7px;
+    --row-middle: calc(0.5lh + var(--row-pad));
     --indent: 14px;
+  }
+  @media (max-width: 600px) {
+    #list a {
+      min-height: 44px;
+    }
+    #list {
+      --row-pad: max(13px, 22px - 0.5lh);
+    }
   }
   #list a {
     display: block;
     position: relative;
-    padding: 5px 4px 5px 19px;
+    padding: var(--row-pad) 4px var(--row-pad) 19px;
     border-radius: 5px;
     color: var(--ink-2);
     text-decoration: none;
-    font-size: 13px;
-    line-height: 18px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  #list a:hover {
-    background: var(--page);
+  #list a:hover:not(.selected) {
+    background: var(--row-hover);
     color: var(--ink-1);
   }
   #list a.selected {
-    background: var(--page);
+    background: color-mix(in srgb, var(--dot) var(--selection-tint), var(--surface-1));
     color: var(--ink-1);
     font-weight: 600;
   }
   #list a.selected .dot {
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ink-1) 40%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--dot) 70%, var(--ink-1));
   }
   .dot {
     position: absolute;
-    top: 10px;
+    top: calc(50% - 4px);
     left: 4px;
     width: 8px;
     height: 8px;
@@ -114,8 +125,9 @@
     padding-left: var(--indent);
   }
   .stem {
+    opacity: 0.5;
     position: absolute;
-    top: 0;
+    top: calc(var(--row-middle) - 6px);
     left: calc(6px - var(--indent));
     width: 10px;
     height: 100%;
@@ -123,6 +135,12 @@
     pointer-events: none;
     fill: none;
     stroke-width: 1.5px;
+  }
+  .trunk {
+    /* One row back, less the 6px elbow and the parent dot's 4px radius. */
+    --reach: calc(2 * var(--row-middle) - 10px);
+    y: calc(-1 * var(--reach));
+    height: var(--reach);
   }
   .tree-divider {
     border-top: 1px solid var(--grid);
@@ -133,7 +151,7 @@
     width: 100%;
     padding: 4px;
     font: inherit;
-    font-size: 12px;
+    font-size: var(--text-xs);
     text-align: left;
     color: var(--ink-muted);
     background: none;

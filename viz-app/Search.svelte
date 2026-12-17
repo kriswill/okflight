@@ -24,7 +24,7 @@
     onkeydown={(e) => {
       if (e.key === "Enter" && !e.isComposing && viz.searchHits[0]) {
         e.preventDefault();
-        viz.openHit(viz.searchHits[0]);
+        viz.openHit(viz.searchHits[0], "search");
       } else if (e.key === "Escape") {
         if (viz.query) {
           e.preventDefault();
@@ -42,7 +42,7 @@
     align-items: center;
     gap: 8px;
     padding: 0 9px;
-    height: 36px;
+    min-height: 2.25rem;
     border-radius: 8px;
     border: 1px solid var(--baseline);
     background: var(--page);
@@ -60,13 +60,32 @@
     border: none;
     background: none;
     font: inherit;
-    font-size: 13px;
+    font-size: var(--text-sm);
     color: var(--ink-1);
   }
   kbd {
     border: 1px solid var(--grid);
     padding: 0 5px;
     border-radius: 4px;
-    font: 12px/18px monospace;
+    font: var(--text-xs)/1.5 monospace;
+  }
+  @media (max-width: 600px) {
+    .find {
+      position: relative;
+      padding: 0;
+    }
+    .find svg {
+      position: absolute;
+      left: 10px;
+      pointer-events: none;
+    }
+    #q {
+      min-height: 44px;
+      padding: 0 10px 0 34px;
+      font-size: max(16px, 1rem);
+    }
+    kbd {
+      display: none;
+    }
   }
 </style>

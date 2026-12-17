@@ -47,8 +47,8 @@
   import type { VizState } from "../state.svelte";
   import { tubeGradient } from "./arrowFrame";
   import Card from "./Card.svelte";
-  import { CARD_RADIUS, inkFor } from "./cardFace";
-  import { BAND_X, BAND_Y, CARD_W, CARD_H, fitView, type CardLayout } from "./cardLayout";
+  import { burnInk, CARD_RADIUS, inkFor } from "./cardFace";
+  import { BAND_X, BAND_Y, CARD_W, CARD_H, MARKER_SIZE, fitView, type CardLayout } from "./cardLayout";
   import { cylPose } from "./cylinder";
   import ElbowArrow from "./ElbowArrow.svelte";
   import { createCardMotion, type ArrowState, type OverflowChip as Chip } from "./motion.svelte";
@@ -215,8 +215,9 @@
     // Track only the inputs. Observing motion.settled here would retarget
     // every arrow when a camera tween finishes, even on an unchanged layout.
     const next = layout;
-    const flow = viz.layoutFlow;
+    const flow = viz.cardFlow;
     untrack(() => {
+      setHovered(null);
       motion.setLayout(next, flow);
       if (motion.settled) {
         applyFrame();
@@ -228,17 +229,18 @@
   const rightInset = $derived(viz.rightInset);
   const stageW = $derived(Math.max(160, $size.width - viz.leftInset - rightInset));
   const stageH = $derived(Math.max(160, $size.height - 48));
-  const fit = $derived(fitView(layout.bounds, stageW, stageH, viz.layoutFlow));
+  const fit = $derived(fitView(layout.bounds, stageW, stageH, viz.cardFlow));
   // Look-at center: the panel inset rides screen-x; the occupied-extent
   // cross center rides whichever world axis the rings extend along, so a
   // one-sided node balances instead of hugging the stage center.
-  const cxTarget = $derived((rightInset - viz.leftInset) / 2 / fit.zoom + (viz.layoutFlow === "h" ? fit.cross : 0));
-  const cyTarget = $derived(viz.layoutFlow === "v" ? fit.cross : 0);
+  const cxTarget = $derived((rightInset - viz.leftInset) / 2 / fit.zoom + (viz.cardFlow === "h" ? fit.cross : 0));
+  const cyTarget = $derived(viz.cardFlow === "v" ? fit.cross : 0);
   // The visible half-extent along the band axis (world units at the target
   // zoom): the motion store fades cards out BEFORE the screen edge and
   // surfaces the hidden remainder as overflow chips.
-  const halfBandTarget = $derived(((viz.layoutFlow === "v" ? stageW : stageH) / 2 - 24) / fit.zoom);
+  const halfBandTarget = $derived(((viz.cardFlow === "v" ? stageW : stageH) / 2 - 24) / fit.zoom);
   $effect(() => {
+    untrack(() => setHovered(null));
     motion.setViewTargets(fit.zoom, cxTarget, cyTarget);
     motion.setWindow(halfBandTarget);
     if (motion.settled) {
@@ -269,21 +271,22 @@
   // index card vs a concept card, by id shape: concepts win lookups outright.
   const isRoot = (r: RenderEntry) => r.id === "";
   const isBundle = (r: RenderEntry) => !isRoot(r) && !viz.model.byId[r.id];
+  // Dark surface -> glow treatment on the lines, judged from the applied
+  // theme's page color (same luminance rule the card faces use for ink).
+  const GLOW = $derived(inkFor(themeVars.bg || "#ffffff") !== "#16181d");
   const colorFor = $derived.by(() => {
     void viz.paletteVersion;
     const m = new Map<string, string>();
     for (const r of motion.renderList) {
       const n = viz.model.byId[r.id];
-      m.set(r.id, n ? viz.colorOf(n.type) : isBundle(r) ? bundleColor(r.id) : NEUTRAL);
+      const color = n ? viz.colorOf(n.type) : isBundle(r) ? bundleColor(r.id) : NEUTRAL;
+      m.set(r.id, GLOW || color === NEUTRAL ? color : burnInk(color));
     }
     return m;
   });
   // Concept cards read as type-colored outlines with page-ink text; the
   // structural cards (root and bundle indexes) are the solid slabs.
   const outlineFor = (r: RenderEntry): boolean => !isRoot(r) && !isBundle(r);
-  // Dark surface -> glow treatment on the lines, judged from the applied
-  // theme's page color (same luminance rule the card faces use for ink).
-  const GLOW = $derived(inkFor(themeVars.bg || "#ffffff") !== "#16181d");
   const titleFor = (r: RenderEntry): string => {
     if (isRoot(r)) return viz.model.root?.title || viz.model.displayName;
     if (isBundle(r)) return viz.model.bundles[r.id]?.title || r.id + "/";
@@ -312,6 +315,7 @@
   const clickableKinds = new Set(["card", "dir", "root"]);
   const setHovered = (id: string | null) => {
     if (hovered === id) return;
+    viz.hover = null;
     const prev = hovered;
     hovered = id;
     for (const affected of [prev, id]) {
@@ -365,6 +369,7 @@
 
     const down = (e: PointerEvent) => {
       if (e.button !== 0) return;
+      setHovered(null);
       press = { x: e.clientX, y: e.clientY };
       last = { x: e.clientX, y: e.clientY };
       dragSide = sideAt(e.clientX, e.clientY);
@@ -396,7 +401,33 @@
       const id = pick(e);
       // id may be the root card's "" — null-check, never truthiness.
       const c = id != null ? motion.renderList.find((r) => r.id === id) : null;
+      const changed = hovered !== id;
       setHovered(c && clickableKinds.has(c.kind) ? id : null);
+      if (changed && c?.w === MARKER_SIZE && cam && e.pointerType !== "touch") {
+        const pos = motion.pose(c.id);
+        if (pos) {
+          const p = pos.clone().project(cam);
+          const rect = el.getBoundingClientRect();
+          const vertical = motion.flow === "v";
+          const cx = ((p.x + 1) * rect.width) / 2;
+          const cy = ((1 - p.y) * rect.height) / 2;
+          const left = cx > (rect.width + viz.leftInset - viz.rightInset) / 2;
+          const above = cy > rect.height / 2;
+          const gap = (MARKER_SIZE * cam.zoom) / 2 + 8;
+          const x = vertical ? cx : cx + (left ? -gap : gap);
+          const y = vertical ? cy + (above ? -gap : gap) : cy;
+          const room = left ? x - viz.leftInset : rect.width - viz.rightInset - x;
+          viz.hover = {
+            x,
+            y,
+            left,
+            above,
+            room,
+            title: titleFor(c),
+            type: viz.model.byId[c.id]?.type ?? (isRoot(c) ? "Index" : "Bundle"),
+          };
+        }
+      }
       el.style.cursor = hovered != null || pickChip(e) ? "pointer" : sideAt(e.clientX, e.clientY) ? "grab" : "default";
     };
     const up = (e: PointerEvent) => {
@@ -434,7 +465,9 @@
       else if (r?.kind === "root") viz.clearSelection();
       else if (r?.kind === "card") viz.selectConcept(id, false);
     };
+    const leave = () => setHovered(null);
     const cancel = () => {
+      leave();
       press = null;
       dragging = false;
       dragSide = null;
@@ -444,6 +477,7 @@
       const side = sideAt(e.clientX, e.clientY);
       if (!side) return;
       e.preventDefault();
+      leave();
       const zoom = cam?.zoom ?? 1;
       // Dominant wheel axis drives the band; trackpad horizontal swipes map
       // naturally in vertical flow.
@@ -456,12 +490,15 @@
     el.addEventListener("pointermove", move);
     el.addEventListener("pointerup", up);
     el.addEventListener("pointercancel", cancel);
+    el.addEventListener("pointerleave", leave);
     el.addEventListener("wheel", wheel, { passive: false });
     return () => {
       el.removeEventListener("pointerdown", down);
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
       el.removeEventListener("pointercancel", cancel);
+      el.removeEventListener("pointerleave", leave);
+      leave();
       el.removeEventListener("wheel", wheel);
       el.style.cursor = "default";
     };
@@ -561,9 +598,10 @@
   <Card
     entry={r}
     bg={colorFor.get(r.id) ?? NEUTRAL}
-    title={titleFor(r)}
+    title={r.w === MARKER_SIZE ? "" : titleFor(r)}
     desc={descFor(r)}
-    outline={outlineFor(r)}
+    focusFlow={r.kind === "focus" ? viz.cardFlow : undefined}
+    outline={r.w === MARKER_SIZE || outlineFor(r)}
     ink={INK}
     {registerCard}
   />

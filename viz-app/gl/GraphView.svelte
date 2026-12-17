@@ -150,7 +150,7 @@
 
   /* --- paint state (plain fields; effects below are the only writers) ----- */
   // Dark backgrounds get the glow look (additive lines, >1.0 bloom colors);
-  // light ones get ink-on-paper (normal blending, colors fade toward the page).
+  // light ones get ink-on-paper (darken blending, colors fade toward the page).
   let darkBg = true;
   let selected: number | null = null;
   let hoverIdx: number | null = null;
@@ -165,17 +165,27 @@
   // against the unfitted constructor pose would tween in from nowhere.
   let fitted = $state(false);
 
+  const activeLabels: number[] = [];
   const updateLabelVisibility = () => {
+    activeLabels.length = 0;
     labels.forEach((sp, i) => {
+      const isNeighbor = selected !== null && adj[selected]!.has(i);
       sp.visible = labelVisible(i, {
         dimmed: dimmed(i),
         top,
         selected,
         hover: hoverIdx,
-        isNeighbor: selected !== null && adj[selected]!.has(i),
+        isNeighbor,
       });
-      if (!sp.visible || sp.material.map) return;
-      const { tex, aspect } = makeLabelTexture(nodes[i]!.title, theme.labelInk, theme.labelStroke);
+      if (!sp.visible) return;
+      activeLabels.push(i);
+      sp.userData.opacity = selected !== null && i !== selected && i !== hoverIdx && !isNeighbor ? 0.55 : 1;
+      sp.material.opacity = sp.userData.opacity;
+      const ink = darkBg ? theme.labelInk : i === selected ? "#181818" : isNeighbor ? "#383838" : theme.labelInk;
+      if (sp.material.map && sp.userData.ink === ink) return;
+      sp.material.map?.dispose();
+      sp.userData.ink = ink;
+      const { tex, aspect } = makeLabelTexture(nodes[i]!.title, ink, theme.labelStroke, darkBg ? 7 : 4);
       sp.material.map = tex;
       sp.material.needsUpdate = true;
       sp.userData.base = { w: 7.5 * aspect, h: 7.5 };
@@ -226,6 +236,33 @@
     mesh.instanceMatrix.needsUpdate = true;
   };
 
+  // Sprites face the camera. Project only the active labels, comparing each
+  // with the selected title, not every pair. The panel offset cancels out.
+  const anchor = new THREE.Vector3();
+  const point = new THREE.Vector3();
+  const protectTitle = () => {
+    if (selected === null) return;
+    const title = labels[selected]!;
+    if (!title.visible) return;
+    cam.updateMatrixWorld();
+    anchor.copy(title.position).applyMatrix4(cam.matrixWorldInverse);
+    const focal = (cam.projectionMatrix.elements[5]! * $size.height) / 2;
+    const scale = anchor.z < -cam.near ? focal / -anchor.z : 0;
+    for (const i of activeLabels) {
+      if (i === selected) continue;
+      const sp = labels[i]!;
+      sp.material.opacity = sp.userData.opacity;
+      if (!scale) continue;
+      point.copy(sp.position).applyMatrix4(cam.matrixWorldInverse);
+      if (point.z >= -cam.near) continue;
+      const k = focal / -point.z;
+      const dx = Math.abs(point.x * k - anchor.x * scale) - (sp.scale.x * k + title.scale.x * scale) / 2;
+      const dy = Math.abs(point.y * k - anchor.y * scale) - (sp.scale.y * k + title.scale.y * scale) / 2;
+      // Fade through the last few pixels of clearance instead of popping.
+      sp.material.opacity *= THREE.MathUtils.smoothstep(Math.max(dx, dy), 0, 6);
+    }
+  };
+
   /* --- frame tasks --------------------------------------------------------- */
   // The one per-frame writer: fly tween first, then controls (user input +
   // damping) — the same ordering the old RAF loop used. autoInvalidate
@@ -249,6 +286,7 @@
   useTask(
     () => {
       if (!fitted) return; // first composited frame must be correctly framed
+      protectTitle();
       composer.render();
       frames++;
       if (firstFrame) {
@@ -290,12 +328,16 @@
     theme = viz.theme();
     untrack(() => {
       darkBg = isDarkBg(new THREE.Color(theme.bg));
-      bloom.intensity = darkBg ? 1.95 : 0;
-      lineMat.blending = darkBg ? THREE.AdditiveBlending : THREE.NormalBlending;
+      bloom.intensity = darkBg ? 1.5 : 0;
+      // On paper, faint background lines must not paint gaps through darker
+      // connections or nodes. Keep the darker channel at each crossing.
+      lineMat.blending = darkBg ? THREE.AdditiveBlending : THREE.CustomBlending;
+      lineMat.blendEquation = THREE.MinEquation;
+      lineMat.blendEquationAlpha = THREE.AddEquation;
       lineMat.opacity = darkBg ? 0.7 : 1;
       lineMat.needsUpdate = true;
     });
-    // Cached labels retain their ink until the palette changes or teardown.
+    // A theme change also replaces the outline, even if the ink is unchanged.
     return () => {
       for (const sp of labels) {
         sp.material.map?.dispose();
@@ -439,6 +481,9 @@
       },
       get labelTextureCount() {
         return labels.filter((s) => s.material.map).length;
+      },
+      get labelOpacities() {
+        return labels.map((sp) => (sp.visible ? sp.material.opacity : null));
       },
       get visibleLabelCount() {
         return labels.filter((s) => s.visible).length;

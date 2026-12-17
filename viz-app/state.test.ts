@@ -630,10 +630,31 @@ describe("facet lenses", () => {
 });
 
 describe("panel width", () => {
-  test("default clamp: min(460, 85%) capped at 92%", () => {
+  test("phones use the full width without changing desktop reader preferences", () => {
     const s = createVizState(model());
     expect(s.panelPx(1000)).toBe(460);
-    expect(s.panelPx(400)).toBe(340);
+    expect(s.panelPx(601)).toBe(460);
+    expect(s.panelPx(600)).toBe(600);
+    s.setPanelW(555);
+    expect(s.panelPx(390)).toBe(390);
+    expect(s.panelPx(1000)).toBe(555);
+  });
+
+  test("a wider reader uses spare canvas space without turning horizontal cards vertical", () => {
+    const s = createVizState(model());
+    s.selectConcept("b");
+    for (const [width, expected] of [
+      [1560, 460],
+      [1600, 500],
+      [1620, 520],
+      [1920, 520],
+    ] as const) {
+      s.resize(width, 900);
+      expect(s.rightInset).toBe(expected);
+      expect(s.cardFlow).toBe("h");
+    }
+    s.setPanelW(480);
+    expect(s.rightInset).toBe(480);
   });
 
   test("explicit width respected up to 92% of stage", () => {
@@ -711,11 +732,13 @@ describe("theme toggle", () => {
     s.systemSchemeChanged(false); // light OS…
     s.setTheme(1); // …dark theme picked: values come from THEMES[1], not the scheme
     expect(s.dark).toBe(false);
-    expect(s.theme().ink).toBe("#ffffff");
-    expect(s.theme().neutral).toBe("#383835");
+    expect(s.theme().ink).toBe("#e6e7e9");
+    expect(s.theme().bg).toBe("#050608");
+    expect(s.theme().neutral).toBe("#4b4e53");
     s.setTheme(0);
-    expect(s.theme().ink).toBe("#0b0b0b");
-    expect(s.theme().neutral).toBe("#c0bfb2");
+    expect(s.theme().ink).toBe("#121316");
+    expect(s.theme().bg).toBe("#f6f6f7");
+    expect(s.theme().neutral).toBe("#c4c6ca");
   });
 
   test("setTheme applies inline vars, persists, and bumps the palette", () => {
@@ -723,7 +746,7 @@ describe("theme toggle", () => {
     const before = s.paletteVersion;
     s.setTheme(1);
     expect(s.themeIndex).toBe(1);
-    expect(rootVar("--page")).toBe("#0d0d0d"); // dark
+    expect(rootVar("--page")).toBe("#0f1013"); // dark
     expect(localStorage.getItem("okfVizTheme")).toBe("1");
     expect(s.paletteVersion).toBe(before + 1);
     s.setTheme(99); // out of range ignored
@@ -734,7 +757,21 @@ describe("theme toggle", () => {
     localStorage.setItem("okfVizTheme", "1");
     const s = createVizState(model());
     expect(s.themeIndex).toBe(1);
-    expect(rootVar("--page")).toBe("#0d0d0d"); // dark
+    expect(rootVar("--page")).toBe("#0f1013"); // dark
+  });
+
+  test("System drops the saved override and follows future scheme changes", () => {
+    const s = createVizState(model());
+    s.systemSchemeChanged(true);
+    s.setTheme(0);
+    s.setTheme(null);
+    expect(s.themeChoice).toBeNull();
+    expect(localStorage.getItem("okfVizTheme")).toBeNull();
+    expect(rootVar("--page")).toBe("");
+    expect(rootVar("color-scheme")).toBe("");
+    expect(s.themeIndex).toBe(1);
+    s.systemSchemeChanged(false);
+    expect(s.themeIndex).toBe(0);
   });
 
   test("OS scheme flip moves the toggle only while unpicked", () => {
@@ -805,16 +842,16 @@ test("workspace can maximize, restore, and swap narrow panels without changing f
   const s = createVizState(model());
   s.selectConcept("b");
   s.resize(1600, 900);
-  expect(s.leftInset).toBe(260);
-  expect(s.rightInset).toBe(460);
+  expect(s.leftInset).toBe(280);
+  expect(s.rightInset).toBe(500);
   s.maximize();
   expect(s.leftInset + s.rightInset).toBe(0);
   s.maximize();
-  expect(s.leftInset + s.rightInset).toBe(720);
+  expect(s.leftInset + s.rightInset).toBe(780);
   s.resize(980, 800);
   s.showReader(true);
   expect(s.sideOpen).toBe(false);
-  expect(s.layoutFlow).toBe("v");
+  expect(s.cardFlow).toBe("h");
   s.showExplorer(true);
   expect(s.panelOpen).toBe(false);
   s.resize(390, 800);
@@ -831,4 +868,14 @@ test("bundle search reaches beyond the isolated graph without changing depth", (
   s.openHit(s.searchHits[0]!);
   expect(s.selectedConcept?.id).toBe("c");
   expect(s.isolateDepth).toBe(1);
+});
+
+test("second-hop preference persists locally and ignores unknown stored values", () => {
+  localStorage.setItem("okfVizSecondHop", "invalid");
+  const s = createVizState(model());
+  expect(s.secondHop).toBe("auto");
+  for (const mode of ["compact", "labels", "auto"] as const) {
+    s.setSecondHop(mode);
+    expect(createVizState(model()).secondHop).toBe(mode);
+  }
 });

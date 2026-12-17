@@ -7,7 +7,7 @@
 // boundary flags (settled); per-frame numbers live in plain fields that the
 // scene's frame task reads and applies imperatively (single-writer rule).
 import * as THREE from "three";
-import type { ArrowSpec, CardFlow, CardLayout, CardPlacement } from "./cardLayout";
+import { MARKER_SIZE, type ArrowSpec, type CardFlow, type CardLayout, type CardPlacement } from "./cardLayout";
 import { arrowAnchors, edgeHead, edgeTangent, elbowPath3 } from "./arrowFrame";
 import { arcFade, arcScale, cylPose, FADE_END, FADE_START } from "./cylinder";
 import { buildTransition, easeOutCubic, sampleTrack, type FlatSnapshot, type TransitionSpec } from "./transition";
@@ -117,6 +117,8 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
   let flow: CardFlow = "v";
   let flat: CardLayout | null = null;
   let spec: TransitionSpec | null = null;
+  // A change of focus can move a card between a faded band and a fixed one.
+  const initialFade = new Map<string, number>();
   let t = 0;
   const samples = new Map<string, CardSample>();
   let arrowTracks: ArrowTrack[] = [];
@@ -125,13 +127,15 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
   // One cursor per side, but each ring stops at its own first and last card.
   // Ring 2 is parent-anchored, so its two ends need not be symmetric.
   const range = () => ({ min: 0, max: 0 });
-  const sideRanges = () => ({ cursor: range(), 1: range(), 2: range() });
+  const ringRange = () => ({ ...range(), fits: true, offset: 0, lo: Infinity, hi: -Infinity });
+  const sideRanges = () => ({ cursor: range(), 1: ringRange(), 2: ringRange() });
   const limits = { in: sideRanges(), out: sideRanges() };
   const clamp = (value: number, bounds: ReturnType<typeof range>) => Math.max(bounds.min, Math.min(bounds.max, value));
   // Visible-window fade ramp along the band axis. Defaults to the reference
   // window; setWindow derives it from the live viewport so the focus card
   // keeps its scale and cards vanish BEFORE the screen edge, however long
   // the band.
+  let availableHalf = FADE_END;
   let fadeStart = FADE_START;
   let fadeEnd = FADE_END;
   // Camera state: zoom plus a world-space look-at center. cx composes the
@@ -146,19 +150,25 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
   const crossOf = (x: number, y: number) => (flow === "v" ? y : x);
 
   /** Map a sample's flat coords through scroll + cylinder + window fade. */
-  const reproject = (s: CardSample) => {
+  const reproject = (s: CardSample, fromFade?: number, progress = 1) => {
     const band = bandOf(s.flatX, s.flatY);
-    const sc = s.lane === "focus" || s.ring === 0 ? 0 : clamp(scroll[s.lane], limits[s.lane][s.ring]);
-    const eff = band - sc;
+    const ring = s.lane === "focus" || s.ring === 0 ? null : limits[s.lane][s.ring];
+    const sc = ring && s.lane !== "focus" ? clamp(scroll[s.lane], ring) : 0;
+    const eff = band - sc - (ring?.offset ?? 0) * progress;
     const p = cylPose(eff, crossOf(s.flatX, s.flatY), s.lift, flow);
     s.pos = p.pos;
     s.quat = p.quat;
     s.effBand = eff;
-    s.opacity = s.baseOpacity * arcFade(eff, fadeStart, fadeEnd);
+    // Ease the fade out as the last card reaches its stop, rather than
+    // scrolling a whole fade ramp past the actual end of the band.
+    let fade = 1;
+    if (ring && !ring.fits) {
+      const remaining = eff < 0 ? sc - ring.min : ring.max - sc;
+      const half = (flow === "v" ? s.w : s.h) / 2;
+      fade = arcFade(eff, Math.max(fadeStart, fadeEnd - half - remaining), fadeEnd);
+    }
+    s.opacity = s.baseOpacity * (fromFade === undefined ? fade : fromFade + (fade - fromFade) * progress);
     s.scale = arcScale(eff, fadeEnd);
-  };
-  const reprojectAll = () => {
-    for (const s of samples.values()) reproject(s);
   };
 
   // The cursor spans both ranges so wheel, drag and chips
@@ -170,8 +180,21 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
         if (c.lane !== side || c.ring === 0) continue;
         const bounds = bands[c.ring];
         const band = bandOf(c.x, c.y);
-        bounds.min = Math.min(bounds.min, band + fadeStart);
-        bounds.max = Math.max(bounds.max, band - fadeStart);
+        const half = (flow === "v" ? c.w : c.h) / 2;
+        bounds.lo = Math.min(bounds.lo, band - half);
+        bounds.hi = Math.max(bounds.hi, band + half);
+      }
+      for (const ring of [bands[1], bands[2]]) {
+        if (ring.lo >= -availableHalf && ring.hi <= availableHalf) continue;
+        // When parents are stationary, don't charge their children's
+        // off-center placement against the scroll budget.
+        if (ring === bands[2] && bands[1].fits) {
+          ring.offset = (ring.lo + ring.hi) / 2;
+          if ((ring.hi - ring.lo) / 2 <= availableHalf) continue;
+        }
+        ring.fits = false;
+        ring.min = Math.min(0, ring.lo - ring.offset + fadeEnd);
+        ring.max = Math.max(0, ring.hi - ring.offset - fadeEnd);
       }
       bands.cursor.min = Math.min(bands[1].min, bands[2].min);
       bands.cursor.max = Math.max(bands[1].max, bands[2].max);
@@ -336,6 +359,7 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
         : fromWorld;
       const bez = elbowPath3(startStub, fromTan, endStub, toTan);
       const path = tailHead ? [startPoint.clone(), ...bez, head.base] : [...bez, head.base];
+      const compact = from.w === MARKER_SIZE || to.w === MARKER_SIZE;
       const ramp =
         tr.kind === "exit"
           ? ARROW_BASE_OPACITY * (1 - Math.min(1, e / 0.5))
@@ -354,7 +378,7 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
         head,
         tailHead,
         // Lines fade with their cards as they scroll through the window.
-        opacity: ramp * Math.min(from.opacity, to.opacity, 1),
+        opacity: ramp * Math.min(from.opacity, to.opacity, 1) * (compact ? 0.5 : 1),
       });
     }
     arrows = out;
@@ -369,6 +393,7 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
     const counts = { in: { neg: 0, pos: 0 }, out: { neg: 0, pos: 0 } };
     for (const s of samples.values()) {
       if (s.lane !== "in" && s.lane !== "out") continue;
+      if (s.ring !== 0 && limits[s.lane][s.ring].fits) continue;
       if (s.effBand >= fadeEnd - 1e-6) counts[s.lane].pos++;
       else if (s.effBand <= -(fadeEnd - 1e-6)) counts[s.lane].neg++;
     }
@@ -385,6 +410,7 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
   };
 
   const settleAt = (layout: CardLayout) => {
+    initialFade.clear();
     samples.clear();
     for (const p of layout.cards) samples.set(p.id, sampleOf(p));
     spec = null;
@@ -423,9 +449,10 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
         s.sy = v.sy;
         s.w = track.w;
         s.h = track.h;
-        reproject(s);
+        reproject(s, initialFade.get(track.id), track.kind === "exit" ? 0 : e);
       }
       if (t >= 1) {
+        initialFade.clear();
         for (const track of spec.tracks) if (track.kind === "exit") samples.delete(track.id);
         renderList = renderList.filter((r) => !r.exiting);
         arrowTracks = arrowTracks.filter((a) => a.kind !== "exit");
@@ -449,6 +476,18 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
     }
     updateSettled();
     return !settled;
+  };
+
+  // A wheel or resize can arrive between frames. Sample the current tween
+  // without advancing it, including exit offsets and the initial fade.
+  const reprojectAll = () => {
+    if (spec) {
+      step(0);
+      return;
+    }
+    for (const s of samples.values()) reproject(s);
+    computeArrows(1);
+    computeOverflow();
   };
 
   return {
@@ -487,6 +526,7 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
 
     setLayout(next: CardLayout | null, flowArg: CardFlow = "v") {
       if (!next) {
+        initialFade.clear();
         flat = null;
         limits.in = sideRanges();
         limits.out = sideRanges();
@@ -527,6 +567,8 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
       }
       // Live refocus/reflow: from the scroll-baked live state, scroll reset.
       const snap = snapshot();
+      initialFade.clear();
+      for (const [id, s] of samples) if (s.baseOpacity > 0) initialFade.set(id, s.opacity / s.baseOpacity);
       flow = flowArg;
       scroll.in = 0;
       scroll.out = 0;
@@ -580,8 +622,6 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
       if (next === scroll[side]) return;
       scroll[side] = next;
       reprojectAll();
-      computeArrows(spec ? easeOutCubic(Math.min(1, t)) : 1);
-      if (!spec) computeOverflow();
     },
 
     /** Visible half-extent along the band axis (world units), derived from
@@ -589,14 +629,13 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
      *  the screen edge instead of being clipped by it. */
     setWindow(halfBand: number) {
       const end = Math.min(FADE_END, Math.max(160, halfBand));
-      if (end === fadeEnd) return;
+      if (halfBand === availableHalf) return;
+      availableHalf = halfBand;
       fadeEnd = end;
       fadeStart = Math.max(end - (FADE_END - FADE_START), end / 2);
       if (!flat) return;
       computeLimits(flat);
       reprojectAll();
-      computeArrows(spec ? easeOutCubic(Math.min(1, t)) : 1);
-      if (!spec) computeOverflow();
     },
     get window() {
       return { fadeStart, fadeEnd };

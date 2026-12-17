@@ -1,4 +1,4 @@
-<!-- The h1 / About-modal suffix badge. The stock "OKFlight" wordmark renders
+<!-- The Settings → About title badge. The stock "OKFlight" wordmark renders
      two-tone — "OKF" a shade stronger than "light", both under the host
      name's weight — while a configured custom badge renders plain in the
      host's muted style. -->

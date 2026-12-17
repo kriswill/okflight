@@ -36,6 +36,7 @@ export function makeLabelTexture(
   text: string,
   ink: string,
   stroke: string,
+  strokeWidth = 7,
 ): { tex: THREE.CanvasTexture; aspect: number } {
   const font = `600 44px system-ui, -apple-system, "Segoe UI", sans-serif`;
   const cv = document.createElement("canvas");
@@ -46,7 +47,7 @@ export function makeLabelTexture(
   cv.height = 64;
   ctx.font = font;
   ctx.textBaseline = "middle";
-  ctx.lineWidth = 7;
+  ctx.lineWidth = strokeWidth;
   ctx.strokeStyle = stroke;
   ctx.strokeText(text, 12, 34);
   ctx.fillStyle = ink;

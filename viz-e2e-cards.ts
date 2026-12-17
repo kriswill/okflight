@@ -71,7 +71,7 @@ try {
   const pageErrors: string[] = [];
   page.on("pageerror", (e) => pageErrors.push(String(e)));
 
-  console.log("1. default load is the cards view (2 hops, auto); view=graph opts out");
+  console.log("1. default load is the cards view (2 hops, horizontal); view=graph opts out");
   await page.goto("file://" + HTML);
   await waitInteractive(page);
   check("view is cards", (await okf(page, "window.__okf.view")) === "cards");
@@ -80,28 +80,34 @@ try {
     "scene anchors stay off the canvas child list",
     await page.evaluate(() => !!document.querySelector("#gl-host canvas > div[hidden]")),
   );
-  const autoChecked = () => page.$eval("#viewtoggle input", (el) => (el as HTMLInputElement).checked);
-  const autoVertical = async () => {
+  const horizontal = async () => {
     const outgoing = (await layout(page))!.cards.filter((c) => c.lane === "out" && c.ring === 1);
-    return (await autoChecked()) && outgoing.length > 0 && outgoing.every((c) => c.y === -180);
+    return outgoing.length > 0 && outgoing.every((c) => c.x === 320);
   };
-  check("Auto stacks rows when both panels leave 680px", await autoVertical());
+  check("default remains horizontal with only 660px available", await horizontal());
   await page.click("#viewtoggle summary");
   await page.click("#flow button");
+  await page.click("#second-hop button:last-child");
   await settleMotion(page);
   await page.reload();
   await waitInteractive(page);
   await settleMotion(page);
-  const outgoing = (await layout(page))!.cards.filter((c) => c.lane === "out" && c.ring === 1);
   check(
     "explicit horizontal layout survives reload",
-    !(await autoChecked()) && outgoing.length > 0 && outgoing.every((c) => c.x === 320),
+    (await horizontal()) && (await page.evaluate(() => location.hash.includes("flow=h"))),
   );
+  check(
+    "compact preference survives reload",
+    await page.$eval("#second-hop button:last-child", (el) => el.getAttribute("aria-pressed") === "true"),
+  );
+  await page.click("#viewtoggle summary");
+  await page.click("#second-hop button");
+  await page.keyboard.press("Escape");
   await page.evaluate(() => {
     location.hash = "";
   });
   await settleMotion(page);
-  check("returning to a bare hash restores Auto", await autoVertical());
+  check("bare hash uses horizontal direction", await horizontal());
   check("bare hash on load (all defaults)", await page.evaluate(() => location.hash === ""));
   check(
     "hops control offers 2-hop then 1-hop, no off",
@@ -114,7 +120,7 @@ try {
     await page.evaluate(
       () =>
         [...document.querySelectorAll("#viewtoggle .seg")].map((b) => b.textContent!.trim()).join(",") ===
-          "cards,3D,→,↓,2-hop,1-hop" && !document.querySelector("#isolate"),
+          "cards,3D,→,↓,2-hop,1-hop,auto,labels,compact" && !document.querySelector("#isolate"),
     ),
   );
   await page.evaluate(() => {
@@ -386,10 +392,10 @@ try {
   check(
     "panel inset honored: focus centers in the unobstructed region (camera tween settled)",
     await page.evaluate(() => {
-      // viewport 1400, sidebar 260, open panel 460 -> center at (1400+260-460)/2.
+      // viewport 1400, sidebar 280, open panel 460 -> center at (1400+280-460)/2.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const p = (window as any).__okf.cards.project("in-a");
-      return Math.abs(p.x - 600) < 2;
+      return Math.abs(p.x - 610) < 2;
     }),
   );
 
@@ -647,8 +653,8 @@ try {
   check("cards handle removed", (await okf(page, "window.__okf.cards ?? null")) === null);
   check("graph renders through its composer", (await okf(page, "window.__okf.graph.renderPath")) === "composer");
 
-  console.log("9. compact panels leave the theme control clickable");
-  for (const width of [600, 720, 800, 940]) {
+  console.log("9. settings live in Explorer on narrow screens");
+  for (const width of [390, 600, 720, 800, 940]) {
     await page.goto("about:blank");
     await page.setViewport({ width, height: 800 });
     await page.goto("file://" + HTML + "#b/notes");
@@ -659,31 +665,255 @@ try {
     );
     await page.click("#reader");
     await page.waitForSelector("#panel", { visible: true, timeout: 5000 });
-    check(`reader has the narrow workspace to itself at ${width}px`, !(await page.$("#side")));
-    await page.waitForSelector(width < 680 ? "#panel .bar #theme-toggle" : "#stage > #theme-toggle", { timeout: 5000 });
-    if (width === 940) {
-      await page.$eval("#about-badge .brand", (brand) => (brand.textContent = "W".repeat(30)));
+    if (width <= 600) {
       check(
-        "long custom badge stays clear of the theme toggle",
-        await page.evaluate(
-          () =>
-            document.querySelector("#about-badge")!.getBoundingClientRect().right <
-            document.querySelector("#theme-toggle")!.getBoundingClientRect().left,
+        `phone reader fills ${width}px without a resize handle`,
+        await page.$eval(
+          "#panel",
+          (el) =>
+            el.getBoundingClientRect().width === innerWidth &&
+            el.querySelector(".resizer")!.getClientRects().length === 0,
         ),
       );
     }
-    const theme = await page.$eval("#theme-toggle", (b) => b.getAttribute("aria-label"));
-    await page.click("#theme-toggle");
-    check(
-      `theme toggles with panel open at ${width}px`,
-      (await page.$eval("#theme-toggle", (b) => b.getAttribute("aria-label"))) !== theme,
-    );
+    check(`reader has the narrow workspace to itself at ${width}px`, !(await page.$("#side")));
+    check(`reader has no floating settings at ${width}px`, !(await page.$("#theme-toggle,#about-badge,#settings")));
     await page.click("#panel .close");
-    check(`panel dismissed at ${width}px`, (await page.$("#panel")) === null);
-    await page.click("#stage > #theme-toggle");
     check(
-      `theme toggles after dismissal at ${width}px`,
-      (await page.$eval("#theme-toggle", (b) => b.getAttribute("aria-label"))) === theme,
+      `panel dismissed at ${width}px`,
+      await page.evaluate(() => !document.querySelector("#panel")?.getClientRects().length),
+    );
+    if (width <= 600) {
+      // A bundle index has a flat explorer; select a linked document to exercise the stems.
+      await page.evaluate(() => {
+        location.hash = "#c/hub";
+      });
+      await page.click("#explorer");
+      await page.waitForSelector("#list .stem path", { timeout: 5000 });
+      check(
+        `phone explorer fills ${width}px`,
+        await page.$eval("#side", (el) => el.getBoundingClientRect().width === innerWidth),
+      );
+      check(
+        `phone tree rows are at least 44px at ${width}px`,
+        await page.$eval("#list a", (el) => el.getBoundingClientRect().height >= 44),
+      );
+      check(
+        `first-child stems reach the parent dot at ${width}px`,
+        await page.evaluate(() => {
+          const trunks = [...document.querySelectorAll("#list .stem .trunk")];
+          return (
+            trunks.length > 0 &&
+            trunks.every((trunk) => {
+              const dot = trunk
+                .closest(".kids")!
+                .previousElementSibling!.querySelector(".dot")!
+                .getBoundingClientRect();
+              const line = trunk.getBoundingClientRect();
+              return (
+                Math.abs(line.top - dot.bottom) < 0.5 &&
+                Math.abs(line.left + line.width / 2 - dot.left - dot.width / 2) < 0.5
+              );
+            })
+          );
+        }),
+      );
+      await page.click("#settings");
+      await page.click(".appearance button:last-child");
+      check(
+        `phone settings apply dark at ${width}px`,
+        await page.evaluate(() => document.documentElement.style.colorScheme === "dark"),
+      );
+      await page.click(".appearance button:first-child");
+      check(
+        `System releases the theme override at ${width}px`,
+        await page.evaluate(
+          () => !document.documentElement.style.colorScheme && localStorage.getItem("okfVizTheme") === null,
+        ),
+      );
+      await page.focus(".preferences .about");
+      await page.keyboard.press("Enter");
+      await page.waitForSelector(".overlay .close:focus", { timeout: 4000 });
+      await page.keyboard.press("Tab");
+      check(
+        `Tab stays inside About at ${width}px`,
+        await page.evaluate(() => !!document.activeElement?.closest(".overlay")),
+      );
+      await page.keyboard.down("Shift");
+      await page.keyboard.press("Tab");
+      await page.keyboard.up("Shift");
+      check(`Shift+Tab returns to Close at ${width}px`, !!(await page.$(".overlay .close:focus")));
+      await page.focus(".preferences .about");
+      check(`Settings is inert while About is open at ${width}px`, !!(await page.$(".overlay .close:focus")));
+      await page.keyboard.press("Enter");
+      await page.waitForSelector(".preferences .about:focus", { timeout: 4000 });
+      check(`Close returns to Settings at ${width}px`, !(await page.$(".overlay")));
+      await page.keyboard.press("Enter");
+      await page.waitForSelector(".overlay .close:focus", { timeout: 4000 });
+      await page.click(".overlay [role=tab]:last-child");
+      await page.click(".overlay details.lic:last-child summary");
+      check(
+        `Settings opens an embedded license at ${width}px`,
+        await page.$eval(".overlay details.lic[open] pre", (el) => !!el.textContent?.trim()),
+      );
+      await page.keyboard.press("Escape");
+      await page.waitForSelector(".preferences .about:focus", { timeout: 4000 });
+      check(
+        `Escape returns to Settings at ${width}px`,
+        !!(await page.$('dialog[open][aria-label="Settings"]')) && !(await page.$(".overlay")),
+      );
+      await page.click("dialog[open] .action");
+      await page.click(".filters");
+      await page.click(".chips button");
+      await page.keyboard.press("Escape");
+      await page.click(".filters");
+      check(
+        `Escape discards phone filter draft at ${width}px`,
+        !(await page.$('.chips button[aria-pressed="true"]')) && !(await page.$(".applied")),
+      );
+      await page.click("dialog[open] .leading");
+      await page.type("#q", "adr");
+      const hit = '[data-hit="concept:decisions/adr-015"]';
+      await page.waitForSelector(hit, { timeout: 4000 });
+      await page.$eval(hit, (el) => el.scrollIntoView({ block: "center" }));
+      const scrollTop = () => page.$eval("#side .scroll", (el) => el.scrollTop);
+      const scrolled = await scrollTop();
+      check(
+        `Search has scrolled past its first hit at ${width}px`,
+        scrolled > 0 &&
+          (await page.$eval(
+            "#results [data-hit]",
+            (el) => el.getBoundingClientRect().bottom < el.closest(".scroll")!.getBoundingClientRect().top,
+          )),
+      );
+      await page.focus(hit);
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
+      const y = await page.$eval(hit, (el) => el.getBoundingClientRect().y);
+      await page.keyboard.press("Enter");
+      await page.waitForSelector("#panel", { visible: true, timeout: 4000 });
+      await page.click("#panel .close");
+      check(
+        `Back restores the keyboard result without moving it at ${width}px`,
+        await page.$eval(
+          hit,
+          (el, top) => document.activeElement === el && Math.abs(el.getBoundingClientRect().y - top) < 1,
+          y,
+        ),
+      );
+      await page.focus("#q");
+      await page.keyboard.press("Enter");
+      await page.waitForSelector("#panel", { visible: true, timeout: 4000 });
+      await page.click("#panel .close");
+      check(
+        `Back from Search Enter restores the input and deep scroll at ${width}px`,
+        !!(await page.$("#q:focus")) && Math.abs((await scrollTop()) - scrolled) < 1,
+      );
+      await page.$eval(hit, (el) => {
+        el.scrollIntoView({ block: "end" });
+        (el as HTMLElement).focus({ preventScroll: true });
+      });
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
+      const oldTop = await page.$eval(hit, (el) => el.getBoundingClientRect().top);
+      await page.keyboard.press("Enter");
+      await page.waitForSelector("#panel", { visible: true, timeout: 4000 });
+      await page.setViewport({ width, height: 400 });
+      await page.click("#panel .close");
+      check(
+        `Back reveals the focused hit after a height change at ${width}px`,
+        await page.$eval(
+          hit,
+          (el, previous) => {
+            const list = el.closest(".scroll")!.getBoundingClientRect();
+            const row = el.getBoundingClientRect();
+            return (
+              previous > list.bottom && document.activeElement === el && row.top < list.bottom && row.bottom > list.top
+            );
+          },
+          oldTop,
+        ),
+      );
+      await page.setViewport({ width, height: 800 });
+      await page.click("#cards-tab");
+      check(
+        `phone layout controls are directly available at ${width}px`,
+        await page.evaluate(
+          () =>
+            document.querySelectorAll(".layout-icons button").length === 7 &&
+            !document.querySelector("#maximize, #restore, #viewtoggle"),
+        ),
+      );
+
+      check(
+        `phone returns to cards at ${width}px`,
+        await page.$eval("#cards-tab", (el) => el.getAttribute("aria-pressed") === "true"),
+      );
+      check(
+        `phone canvas has no floating settings at ${width}px`,
+        !(await page.$("#theme-toggle,#about-badge,#settings")),
+      );
+      continue;
+    }
+    if (!(await page.$("#settings"))) await page.click("#explorer");
+    await page.click("#settings");
+    await page.click(".appearance button:last-child");
+    check(
+      `desktop gear applies dark at ${width}px`,
+      await page.evaluate(() => document.documentElement.style.colorScheme === "dark"),
+    );
+    await page.click(".appearance button:first-child");
+    await page.keyboard.press("Escape");
+    check(`Escape keeps Explorer open at ${width}px`, !!(await page.$("#settings")) && !(await page.$("dialog[open]")));
+  }
+  await page.goto("about:blank");
+  await page.setViewport({ width: 390, height: 844 });
+  await page.goto("file://" + HTML + "#c/hub");
+  await waitInteractive(page);
+  await settleMotion(page);
+  const vertical = async () => (await layout(page))!.cards.some((c) => c.ring === 1 && Math.abs(c.y) === 180);
+  check(
+    "phone opens in vertical flow without rewriting the link",
+    (await vertical()) && (await page.evaluate(() => location.hash === "#c/hub")),
+  );
+  await page.setViewport({ width: 844, height: 390 });
+  await settleMotion(page);
+  check("rotation preserves the initial phone direction", await vertical());
+  await page.setViewport({ width: 390, height: 844 });
+  await page.click('[aria-label="Left to right"]');
+  await settleMotion(page);
+  await page.reload();
+  await waitInteractive(page);
+  await settleMotion(page);
+  check("explicit horizontal phone link wins over the phone default", await horizontal());
+
+  console.log("10. viewer typography respects the browser's default font size");
+  const cdp = await page.createCDPSession();
+  await page.setViewport({ width: 1400, height: 900 });
+  for (const standard of [16, 24]) {
+    await page.goto("about:blank");
+    await cdp.send("Page.setFontSizes", { fontSizes: { standard } });
+    await page.goto("file://" + HTML + "#c/hub");
+    await page.waitForSelector("#body-md p", { visible: true, timeout: 5000 });
+    check(
+      `reader and tree scale at ${standard}px without detaching stems`,
+      await page.evaluate((size) => {
+        const prose = getComputedStyle(document.querySelector("#body-md p")!);
+        const rows = [...document.querySelectorAll<SVGPathElement>("#list .stem path")];
+        return (
+          parseFloat(prose.fontSize) === (size * 15) / 16 &&
+          parseFloat(prose.lineHeight) === (size * 29.25) / 16 &&
+          parseFloat(prose.marginBottom) === (size * 18) / 16 &&
+          rows.length > 0 &&
+          rows.every((path) => {
+            const link = path.closest("svg")!.nextElementSibling!;
+            const dot = link.querySelector(".dot")!.getBoundingClientRect();
+            const tip = path.getPointAtLength(path.getTotalLength()).matrixTransform(path.getScreenCTM()!);
+            return (
+              parseFloat(getComputedStyle(link).fontSize) === (size * 14) / 16 &&
+              Math.abs(tip.y - dot.top - dot.height / 2) < 0.5
+            );
+          })
+        );
+      }, standard),
     );
   }
   check("no page errors", pageErrors.length === 0, pageErrors.join("; "));

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { flushSync, mount, unmount } from "svelte";
-import AboutBadge from "../viz-app/AboutBadge.svelte";
+import Settings from "../viz-app/Settings.svelte";
 import { buildModel, type RawData } from "../viz-app/data";
 import DetailPanel from "../viz-app/DetailPanel.svelte";
 import { createVizState } from "../viz-app/state.svelte";
@@ -70,15 +70,17 @@ const { html, model } = build("0.3");
 test("root identity reaches the page and About as text, separate from viewer notices", () => {
   expect(html.match(/<title>(.*?)<\/title>/)?.[1]).toBe("A &amp; B — OKF knowledge graph");
   expect(model.displayName).toBe("A & B");
-  const badge = mount(AboutBadge, { target: document.body, props: { viz: createVizState(model) } });
+  const settings = mount(Settings, { target: document.body, props: { viz: createVizState(model) } });
   try {
-    document.querySelector<HTMLElement>("#about-badge")!.click();
+    document.querySelector<HTMLElement>("#settings")!.click();
     flushSync();
-    const dialog = document.querySelector("[role=dialog]")!;
+    document.querySelector<HTMLElement>(".preferences .about")!.click();
+    flushSync();
+    const dialog = document.querySelector("dialog.overlay")!;
     expect(dialog.textContent).toContain("<b>scope</b>");
     expect(dialog.textContent).toContain("CC-BY-4.0");
   } finally {
-    unmount(badge);
+    unmount(settings);
   }
 });
 

@@ -92,12 +92,12 @@
   }
   .leg-head .sep {
     color: var(--ink-muted);
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
   .leg-head .lnk {
     padding: 0;
     font: inherit;
-    font-size: 13px;
+    font-size: var(--text-sm);
     color: var(--ink-muted);
     background: none;
     border: none;
@@ -132,14 +132,14 @@
   /* .hint is the shared global primitive (viz.ts); sized up here only, so
      PLATFORM/NEIGHBORS keep their smaller caption size. */
   .collapse-btn .hint {
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
   .grp {
     margin-bottom: 4px;
   }
   .leg-group {
     padding: 5px 4px 2px;
-    font-size: 11px;
+    font-size: var(--text-caption);
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -181,7 +181,7 @@
   .leg .n {
     margin-left: auto;
     color: var(--ink-muted);
-    font-size: 12px;
+    font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
   }
 </style>

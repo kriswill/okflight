@@ -15,7 +15,7 @@
   // rather than the stage's, which the panel covers once it's open.
   const rightPx = $derived.by(() => {
     void resizeSeq;
-    if (viz.sel.kind === "none" || !stageEl) return 16;
+    if (!stageEl || (viz.sel.kind === "none" && !viz.cardsIndexDoc)) return 16;
     return viz.panelPx(stageEl.clientWidth) + 16;
   });
 </script>

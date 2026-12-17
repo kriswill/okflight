@@ -694,6 +694,18 @@ describe("theme toggle", () => {
     expect(rootVar("--page")).toBe(""); // no inline override until a pick
   });
 
+  test("native controls follow the viewer theme, including a saved override", () => {
+    const s = createVizState(model());
+    expect(rootVar("color-scheme")).toBe(""); // let the shell follow the OS
+    s.setTheme(1);
+    expect(rootVar("color-scheme")).toBe("dark");
+    document.documentElement.removeAttribute("style");
+    const restored = createVizState(model());
+    expect(rootVar("color-scheme")).toBe("dark");
+    restored.setTheme(0);
+    expect(rootVar("color-scheme")).toBe("light");
+  });
+
   test("theme() serves the cards' ink/neutral from the applied stop's vars", () => {
     const s = createVizState(model());
     s.systemSchemeChanged(false); // light OS…

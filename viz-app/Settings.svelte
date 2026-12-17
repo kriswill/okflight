@@ -19,6 +19,7 @@
   let sheet: Flyout;
   let trigger = $state<HTMLButtonElement>();
   let about = $state(false);
+  let aboutButton: HTMLButtonElement;
 </script>
 
 <button
@@ -73,7 +74,7 @@
         >
       {/each}
     </div>
-    <button class="about" onclick={() => (about = true)}>
+    <button bind:this={aboutButton} class="about" onclick={() => (about = true)}>
       <svg
         width="20"
         height="20"
@@ -95,7 +96,13 @@
       ></button
     >
   </div>
-  {#if about}<AboutModal {viz} onClose={() => (about = false)} />{/if}
+  {#if about}<AboutModal
+      {viz}
+      onClose={() => {
+        about = false;
+        aboutButton.focus({ preventScroll: true });
+      }}
+    />{/if}
 </Flyout>
 
 <style>

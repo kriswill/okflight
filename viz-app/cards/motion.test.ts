@@ -385,11 +385,18 @@ describe("scroll", () => {
       m.scrollBy("in", 1);
       close(m.sample("c6")!.effBand, before - 1);
       for (const resize of [false, true]) {
-        if (resize) m.setWindow(424 + dt / DURATION_MS);
+        if (resize) {
+          const scale = m.sample("c6")!.scale;
+          const end = 424 + dt / DURATION_MS;
+          m.setWindow(end);
+          const card = m.sample("c6")!;
+          expect(card.scale).not.toBe(scale);
+          close(card.scale, arcScale(card.effBand, end));
+        }
         const pose = () =>
           ["c0", "c6", "c13"].map((id) => {
             const s = m.sample(id)!;
-            return [s.effBand, s.opacity];
+            return [s.effBand, s.opacity, s.scale];
           });
         const snapshot = pose();
         m.step(0);

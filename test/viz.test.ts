@@ -76,7 +76,7 @@ test("root identity reaches the page and About as text, separate from viewer not
     flushSync();
     document.querySelector<HTMLElement>(".preferences .about")!.click();
     flushSync();
-    const dialog = document.querySelector("[role=dialog]")!;
+    const dialog = document.querySelector("dialog.overlay")!;
     expect(dialog.textContent).toContain("<b>scope</b>");
     expect(dialog.textContent).toContain("CC-BY-4.0");
   } finally {

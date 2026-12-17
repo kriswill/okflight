@@ -27,13 +27,13 @@ export interface VizConfig {
   display: {
     /** <title> = "<name> — <title>". */
     title: string;
-    /** Sidebar h1 suffix label. */
+    /** Settings → About title badge. */
     badge: string;
     /** Header name when no git origin (and no `name` override). */
     fallbackName: string;
     /** Hard override of the git-derived owner/repo (null: derive). */
     name: string | null;
-    /** Help-bubble body — trusted repo-owner HTML, rendered via {@html}. */
+    /** Settings → About body — trusted repo-owner HTML, rendered via {@html}. */
     aboutHtml: string;
     /** Detail-panel date rendering: "iso" (as written), "us" ("Jul 3, 2026"),
      *  or "international" ("3 Jul 2026"). */

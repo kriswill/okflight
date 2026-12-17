@@ -17,9 +17,12 @@
     if (!scroller) return;
     scroller.scrollTop = saved.top;
     if (saved.focusKey) {
-      const target = [...scroller.querySelectorAll<HTMLButtonElement>("button[data-hit]")].find(
-        (el) => el.dataset.hit === saved.focusKey,
-      );
+      const target =
+        saved.focusKey === "search"
+          ? null
+          : [...scroller.querySelectorAll<HTMLButtonElement>("button[data-hit]")].find(
+              (el) => el.dataset.hit === saved.focusKey,
+            );
       saved.focusKey = "";
       (target ?? document.getElementById("q"))?.focus({ preventScroll: true });
     }
@@ -42,7 +45,8 @@
     class="scroll"
     bind:this={scroller}
     onscroll={(e) => {
-      if (viz.searchPosition.query) viz.searchPosition.top = e.currentTarget.scrollTop;
+      // A queued scroll can fire after the reader has unmounted this list.
+      if (e.currentTarget.isConnected && viz.searchPosition.query) viz.searchPosition.top = e.currentTarget.scrollTop;
     }}
   >
     {#if viz.query.trim()}<Results {viz} />{:else}<ConceptList {viz} />{/if}

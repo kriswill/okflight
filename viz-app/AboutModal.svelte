@@ -1,9 +1,20 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import Badge from "./Badge.svelte";
   import { formatDate } from "./dates";
   import type { VizState } from "./state.svelte";
 
   const { viz, onClose }: { viz: VizState; onClose: () => void } = $props();
+  let dialog: HTMLDialogElement;
+  let closeButton: HTMLButtonElement;
+  onMount(() => {
+    dialog.showModal();
+    closeButton.focus({ preventScroll: true });
+  });
+  function dismiss() {
+    dialog.close();
+    onClose();
+  }
   const m = $derived(viz.model);
   const stats = $derived(viz.model.stats);
 
@@ -46,14 +57,22 @@
   });
 </script>
 
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions --
-     the backdrop is a pointer-only dismiss affordance; Escape (svelte:window
-     below) and the ✕ button are the keyboard paths -->
-<div class="overlay" onclick={(e) => e.target === e.currentTarget && onClose()}>
-  <div class="modal" role="dialog" aria-modal="true" aria-label="About this page">
+<dialog
+  class="overlay"
+  bind:this={dialog}
+  aria-label="About this page"
+  oncancel={(e) => {
+    e.preventDefault();
+    dismiss();
+  }}
+  onclick={(e) => {
+    if (e.target === dialog) dismiss();
+  }}
+>
+  <div class="modal">
     <header>
       <h2>{m.displayName} <span class="badge"><Badge text={m.cfg.display.badge} /></span></h2>
-      <button class="close" aria-label="Close" onclick={onClose}>×</button>
+      <button bind:this={closeButton} class="close" aria-label="Close" onclick={dismiss}>×</button>
     </header>
     {#if m.licenses.length}
       <div class="tabs" role="tablist" aria-label="About sections">
@@ -161,22 +180,25 @@
       {/each}
     {/if}
   </div>
-</div>
-<svelte:window
-  onkeydown={(e) => {
-    if (e.key === "Escape") {
-      // Keep the enclosing Settings flyout open.
-      e.preventDefault();
-      onClose();
-    }
-  }}
-/>
+</dialog>
 
 <style>
   .overlay {
     position: fixed;
     inset: 0;
-    z-index: 5; /* above the sidebar help bubble (4) */
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    color: inherit;
+  }
+  .overlay::backdrop {
+    background: transparent;
+  }
+  .overlay[open] {
     display: flex;
     /* Top-anchored, not centered: the panes differ in height, and a centered
        box would recenter on every tab switch — the tab strip must stay put

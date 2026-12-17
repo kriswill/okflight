@@ -774,12 +774,12 @@ describe("Settings → About", () => {
   test("clicking it opens the About modal with the explainer; Escape closes it", () => {
     const state = createVizState(statsModel());
     mountC(Settings, { viz: state });
-    expect(document.querySelector("[role=dialog]")).toBeNull();
+    expect(document.querySelector("dialog.overlay")).toBeNull();
     openAbout();
-    expect(document.querySelector("[role=dialog] .about")!.textContent).toContain("Open Knowledge Format");
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(document.querySelector("dialog.overlay .about")!.textContent).toContain("Open Knowledge Format");
+    document.querySelector("dialog.overlay")!.dispatchEvent(new Event("cancel", { cancelable: true }));
     flushSync();
-    expect(document.querySelector("[role=dialog]")).toBeNull();
+    expect(document.querySelector("dialog.overlay")).toBeNull();
   });
 
   test("the modal's about text comes from the config", () => {
@@ -792,7 +792,7 @@ describe("Settings → About", () => {
     );
     mountC(Settings, { viz: state });
     openAbout();
-    expect(document.querySelector("[role=dialog] .about")!.innerHTML).toContain("custom <b>about</b>");
+    expect(document.querySelector("dialog.overlay .about")!.innerHTML).toContain("custom <b>about</b>");
   });
 });
 

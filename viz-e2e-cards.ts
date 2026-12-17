@@ -731,7 +731,20 @@ try {
           () => !document.documentElement.style.colorScheme && localStorage.getItem("okfVizTheme") === null,
         ),
       );
-      await page.click(".preferences .about");
+      await page.focus(".preferences .about");
+      await page.keyboard.press("Enter");
+      await page.waitForSelector(".overlay .close:focus", { timeout: 4000 });
+      await page.keyboard.press("Tab");
+      check(
+        `Tab stays inside About at ${width}px`,
+        await page.evaluate(() => !!document.activeElement?.closest(".overlay")),
+      );
+      await page.keyboard.down("Shift");
+      await page.keyboard.press("Tab");
+      await page.keyboard.up("Shift");
+      check(`Shift+Tab returns to Close at ${width}px`, !!(await page.$(".overlay .close:focus")));
+      await page.focus(".preferences .about");
+      check(`Settings is inert while About is open at ${width}px`, !!(await page.$(".overlay .close:focus")));
       await page.click(".overlay [role=tab]:last-child");
       await page.click(".overlay details.lic:last-child summary");
       check(
@@ -739,6 +752,7 @@ try {
         await page.$eval(".overlay details.lic[open] pre", (el) => !!el.textContent?.trim()),
       );
       await page.keyboard.press("Escape");
+      await page.waitForSelector(".preferences .about:focus", { timeout: 4000 });
       check(
         `Escape returns to Settings at ${width}px`,
         !!(await page.$('dialog[open][aria-label="Settings"]')) && !(await page.$(".overlay")),
@@ -753,10 +767,20 @@ try {
         !(await page.$('.chips button[aria-pressed="true"]')) && !(await page.$(".applied")),
       );
       await page.click("dialog[open] .leading");
-      await page.type("#q", "hub");
-      const hit = '[data-hit="concept:in-a"]';
+      await page.type("#q", "adr");
+      const hit = '[data-hit="concept:decisions/adr-015"]';
       await page.waitForSelector(hit, { timeout: 4000 });
       await page.$eval(hit, (el) => el.scrollIntoView({ block: "center" }));
+      const scrollTop = () => page.$eval("#side .scroll", (el) => el.scrollTop);
+      const scrolled = await scrollTop();
+      check(
+        `Search has scrolled past its first hit at ${width}px`,
+        scrolled > 0 &&
+          (await page.$eval(
+            "#results [data-hit]",
+            (el) => el.getBoundingClientRect().bottom < el.closest(".scroll")!.getBoundingClientRect().top,
+          )),
+      );
       await page.focus(hit);
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
       const y = await page.$eval(hit, (el) => el.getBoundingClientRect().y);
@@ -770,6 +794,14 @@ try {
           (el, top) => document.activeElement === el && Math.abs(el.getBoundingClientRect().y - top) < 1,
           y,
         ),
+      );
+      await page.focus("#q");
+      await page.keyboard.press("Enter");
+      await page.waitForSelector("#panel", { visible: true, timeout: 4000 });
+      await page.click("#panel .close");
+      check(
+        `Back from Search Enter restores the input and deep scroll at ${width}px`,
+        !!(await page.$("#q:focus")) && Math.abs((await scrollTop()) - scrolled) < 1,
       );
       await page.click("#cards-tab");
       check(

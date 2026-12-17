@@ -56,6 +56,7 @@ export function createVizState(model: VizModel) {
   // order (load-bearing: hash.ts's encode walks this same order). Always
   // replaced wholesale (never mutated in place) so effects tracking the
   // getter (`void viz.facetSel`) re-run on every change.
+  let navigationSeq = $state(0);
   let facetSel = $state<Record<string, string>>(Object.fromEntries(model.facets.map((f) => [f.name, "all"])));
   let hover = $state<Hover | null>(null);
   let panelW = $state(typeof localStorage === "undefined" ? 0 : +(localStorage.getItem(PANEL_KEY) || 0));
@@ -291,8 +292,9 @@ export function createVizState(model: VizModel) {
     get excludedHits() {
       return hits.length - searchHits.length;
     },
-    openHit(h: Hit, keyboard = false) {
-      this.searchPosition.focusKey = keyboard && singlePanel ? `${h.kind}:${h.id}` : "";
+    openHit(h: Hit, origin: "search" | "result" | "pointer" = "pointer") {
+      this.searchPosition.focusKey =
+        !singlePanel || origin === "pointer" ? "" : origin === "search" ? "search" : `${h.kind}:${h.id}`;
       if (h.kind === "concept") this.selectConcept(h.id);
       else if (h.kind === "file") this.selectFile(h.id);
       else if (h.kind === "dir") this.selectDir(h.id);
@@ -420,6 +422,9 @@ export function createVizState(model: VizModel) {
     soloGroup(g: string) {
       soloTypes(model.groupTypes[g] ?? []);
     },
+    get navigationSeq() {
+      return navigationSeq;
+    },
     /** Replace the whole filter state (hash navigation). */
     setFilters(
       hiddenTypes: string[],
@@ -429,6 +434,7 @@ export function createVizState(model: VizModel) {
       view: "graph" | "cards" = "cards",
       flow: "v" | "h" | "auto" = "auto",
     ) {
+      navigationSeq++;
       applyFilters(hiddenTypes, sel);
       query = q;
       isolateDepth = view === "cards" && isolate === 0 ? 2 : isolate;

@@ -26,7 +26,7 @@
       style:--dot={hit.kind === "concept" ? viz.colorOf(hit.type) : "var(--ink-muted)"}
       class:current={hit.kind === "concept" && viz.selectedConcept?.id === hit.id}
       data-hit={hit.kind + ":" + hit.id}
-      onclick={(e) => viz.openHit(hit, e.detail === 0)}
+      onclick={(e) => viz.openHit(hit, e.detail === 0 ? "result" : "pointer")}
     >
       <small><span></span>{hit.type}</small>
       <strong>{@render highlighted(hit.title)}</strong>

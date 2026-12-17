@@ -28,16 +28,20 @@
   const chosen = $derived(
     viz.phone ? (draftHidden.length ? types.filter((t) => !draftHidden.includes(t)) : []) : included,
   );
+  const noneVisible = $derived(!chosen.length && (viz.phone ? draftHidden.length > 0 : viz.hidden.size > 0));
+  let open = $state(false);
   let openedOnPhone = false;
+  let openedAt = 0;
   $effect(() => {
-    if (open && viz.phone !== openedOnPhone) sheet.close();
+    // A draft belongs to the URL and interaction mode in which it was opened.
+    if (open && (viz.phone !== openedOnPhone || (viz.phone && openedAt !== viz.navigationSeq))) sheet.close();
   });
   let draftFacets = $state<Record<string, string>>({});
   const facets = $derived(viz.phone ? draftFacets : viz.facetSel);
-  let open = $state(false);
   const count = $derived(open ? viz.previewCount(draftHidden, facets) : visible);
   function show() {
     openedOnPhone = viz.phone;
+    openedAt = viz.navigationSeq;
     draftHidden = [...viz.hidden];
     draftFacets = { ...viz.facetSel };
     open = true;
@@ -154,19 +158,16 @@
         {/each}
       </div>
     {/each}
-    <h3>Document types</h3>
-    {#if viz.phone}<p
-        >{draftHidden.length && !chosen.length
-          ? "All types hidden. Choose a type or reset to show all."
-          : "Choose one or more. Leave empty to show all."}</p
-      >{/if}
+    <h3 title="Select types to include. Clear the last selection to show all.">Document types</h3>
+    {#if noneVisible}<p>All types hidden. Choose a type or reset to show all.</p>
+    {:else if viz.phone}<p>Choose one or more. Leave empty to show all.</p>{/if}
     {#each groups as group}
       {#if group.name}
         {@const selected = group.members.filter((t) => chosen.includes(t)).length}
         <button
           class="type-group"
           aria-pressed={selected === 0 ? false : selected === group.members.length ? true : "mixed"}
-          title="Toggle group · Alt-click to isolate"
+          title={`${selected === group.members.length ? "Remove" : "Include"} ${group.name} types · Alt-click to isolate. Clear the last selection to show all.`}
           onclick={(e) => toggle(group.members, e.altKey)}>{group.name}</button
         >
       {/if}

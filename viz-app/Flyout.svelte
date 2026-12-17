@@ -2,29 +2,42 @@
   import type { Snippet } from "svelte";
   const {
     title,
-    cancel = false,
+    anchor,
+    compact = false,
+    leading,
+    onleading,
     action,
     onaction,
     onclose,
     children,
   }: {
     title: string;
-    cancel?: boolean;
-    action: string;
-    onaction: () => void;
+    anchor?: HTMLElement;
+    compact?: boolean;
+    leading?: Snippet;
+    onleading?: () => void;
+    action?: string;
+    onaction?: () => void;
     onclose?: () => void;
     children: Snippet;
   } = $props();
   let sheet: HTMLDialogElement;
+  function position() {
+    if (!anchor || !sheet.open) return;
+    const rect = anchor.getBoundingClientRect();
+    sheet.style.setProperty("--anchor-x", `${rect.right + 10}px`);
+    sheet.style.setProperty("--anchor-y", `${rect.top}px`);
+  }
   export function showModal() {
     sheet.showModal();
+    position();
   }
   export function close() {
     sheet.close();
   }
   let startY: number | null = null;
   function start(e: PointerEvent) {
-    if ((e.target as Element).closest("button")) return;
+    if (window.innerWidth > 600 || (e.target as Element).closest("button")) return;
     startY = e.clientY;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   }
@@ -34,18 +47,22 @@
   }
 </script>
 
+<svelte:window onresize={position} />
 <dialog
   bind:this={sheet}
+  class:compact
   aria-label={title}
   {onclose}
   onclick={(e) => {
-    if (e.target === sheet && e.clientY < sheet.getBoundingClientRect().top) close();
+    if (e.target !== sheet) return;
+    const r = sheet.getBoundingClientRect();
+    if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) close();
   }}
 >
   <header role="group" onpointerdown={start} onpointerup={end} onpointercancel={() => (startY = null)}>
-    {#if cancel}<button class="cancel" onclick={close}>Cancel</button>{/if}
+    {#if leading}<button class="leading" onclick={onleading}>{@render leading()}</button>{/if}
     <h2>{title}</h2>
-    <button class="action" onclick={onaction}>{action}</button>
+    {#if action}<button class="action" onclick={onaction}>{action}</button>{/if}
   </header>
   {@render children()}
 </dialog>
@@ -101,7 +118,7 @@
     cursor: pointer;
     color: var(--link);
   }
-  .cancel {
+  .leading {
     justify-self: start;
   }
   .action {
@@ -111,5 +128,31 @@
     grid-column: 2;
     font-size: var(--text-lg);
     margin: 0;
+  }
+  @media (min-width: 601px) {
+    dialog {
+      --width: 420px;
+      --top: clamp(12px, var(--anchor-y), 100dvh - 560px);
+      top: var(--top);
+      left: min(var(--anchor-x), 100vw - var(--width) - 12px);
+      bottom: auto;
+      width: var(--width);
+      max-height: calc(100dvh - var(--top) - 12px);
+      border: 1px solid var(--baseline);
+      border-radius: 14px;
+      box-shadow:
+        0 12px 40px #0003,
+        0 2px 8px #0002;
+    }
+    header {
+      display: none;
+    }
+    dialog.compact {
+      --width: 320px;
+      --top: clamp(12px, var(--anchor-y), 100dvh - 260px);
+    }
+    dialog::backdrop {
+      background: #0002;
+    }
   }
 </style>

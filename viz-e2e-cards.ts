@@ -653,7 +653,7 @@ try {
   check("cards handle removed", (await okf(page, "window.__okf.cards ?? null")) === null);
   check("graph renders through its composer", (await okf(page, "window.__okf.graph.renderPath")) === "composer");
 
-  console.log("9. compact panels leave the theme control clickable");
+  console.log("9. settings live in Explorer on narrow screens");
   for (const width of [390, 600, 720, 800, 940]) {
     await page.goto("about:blank");
     await page.setViewport({ width, height: 800 });
@@ -677,34 +677,7 @@ try {
       );
     }
     check(`reader has the narrow workspace to itself at ${width}px`, !(await page.$("#side")));
-    let theme: string | null = null;
-    if (width <= 600) {
-      check(
-        `phone reader has no floating settings at ${width}px`,
-        !(await page.$("#theme-toggle,#about-badge,#settings")),
-      );
-    } else {
-      await page.waitForSelector(width < 680 ? "#panel .bar #theme-toggle" : "#stage > #theme-toggle", {
-        timeout: 5000,
-      });
-      if (width === 940) {
-        await page.$eval("#about-badge .brand", (brand) => (brand.textContent = "W".repeat(30)));
-        check(
-          "long custom badge stays clear of the theme toggle",
-          await page.evaluate(
-            () =>
-              document.querySelector("#about-badge")!.getBoundingClientRect().right <
-              document.querySelector("#theme-toggle")!.getBoundingClientRect().left,
-          ),
-        );
-      }
-      theme = await page.$eval("#theme-toggle", (b) => b.getAttribute("aria-label"));
-      await page.click("#theme-toggle");
-      check(
-        `theme toggles with panel open at ${width}px`,
-        (await page.$eval("#theme-toggle", (b) => b.getAttribute("aria-label"))) !== theme,
-      );
-    }
+    check(`reader has no floating settings at ${width}px`, !(await page.$("#theme-toggle,#about-badge,#settings")));
     await page.click("#panel .close");
     check(
       `panel dismissed at ${width}px`,
@@ -779,11 +752,16 @@ try {
       );
       continue;
     }
-    await page.click("#stage > #theme-toggle");
+    if (!(await page.$("#settings"))) await page.click("#explorer");
+    await page.click("#settings");
+    await page.click(".appearance button:last-child");
     check(
-      `theme toggles after dismissal at ${width}px`,
-      (await page.$eval("#theme-toggle", (b) => b.getAttribute("aria-label"))) === theme,
+      `desktop gear applies dark at ${width}px`,
+      await page.evaluate(() => document.documentElement.style.colorScheme === "dark"),
     );
+    await page.click(".appearance button:first-child");
+    await page.keyboard.press("Escape");
+    check(`Escape keeps Explorer open at ${width}px`, !!(await page.$("#settings")) && !(await page.$("dialog[open]")));
   }
   await page.goto("about:blank");
   await page.setViewport({ width: 390, height: 844 });

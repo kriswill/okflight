@@ -1,11 +1,13 @@
 <script lang="ts">
-  import PhoneSheet from "./PhoneSheet.svelte";
+  import Flyout from "./Flyout.svelte";
   import Search from "./Search.svelte";
   import type { VizState } from "./state.svelte";
   const { viz }: { viz: VizState } = $props();
-  let sheet: PhoneSheet;
+  let sheet: Flyout;
+  let trigger = $state<HTMLButtonElement>();
   let choices: HTMLDivElement;
   const types = $derived(viz.model.allTypes);
+  const options = $derived(viz.phone ? types : [...types].sort((a, b) => a.localeCompare(b)));
   const included = $derived(viz.hidden.size ? types.filter((t) => !viz.hidden.has(t)) : []);
   const appliedFacets = $derived(Object.entries(viz.facetSel).filter(([, v]) => v !== "all"));
   const active = $derived(!!viz.hidden.size || viz.facetActive);
@@ -13,16 +15,28 @@
   const visible = $derived(searching ? viz.searchHits.length : viz.visibleSorted.length);
   const label = (v: string) => (v === "macos" ? "macOS" : v === "linux" ? "Linux" : v);
   const without = (chosen: string[]) => (chosen.length ? types.filter((t) => !chosen.includes(t)) : []);
-  let chosen = $state<string[]>([]);
-  let facets = $state<Record<string, string>>({});
+  let draftTypes = $state<string[]>([]);
+  const chosen = $derived(viz.phone ? draftTypes : included);
+  let draftFacets = $state<Record<string, string>>({});
+  const facets = $derived(viz.phone ? draftFacets : viz.facetSel);
   let open = $state(false);
   const count = $derived(open ? viz.previewCount(without(chosen), facets) : visible);
   function show() {
-    chosen = [...included];
-    facets = { ...viz.facetSel };
+    draftTypes = [...included];
+    draftFacets = { ...viz.facetSel };
     open = true;
     sheet.showModal();
     choices.scrollTop = 0;
+  }
+  function reset() {
+    if (!viz.phone) return viz.resetFilters();
+    draftTypes = [];
+    draftFacets = {};
+  }
+  function toggleType(t: string) {
+    const next = chosen.includes(t) ? chosen.filter((v) => v !== t) : [...chosen, t];
+    if (viz.phone) draftTypes = next;
+    else viz.applyFilters(without(next), viz.facetSel);
   }
   function apply() {
     viz.applyFilters(without(chosen), facets);
@@ -30,9 +44,33 @@
   }
 </script>
 
+{#snippet resetLabel()}
+  <span class="reset-label"
+    ><svg
+      viewBox="0 0 24 24"
+      width="15"
+      height="15"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"><path d="M3 4v6h6M3.5 10a8.5 8.5 0 1 1 1.7 7.4" /></svg
+    >Reset</span
+  >
+{/snippet}
 <div class="search-row">
   <Search {viz} />
-  <button class="filters" class:active aria-label="Filters" aria-haspopup="dialog" aria-expanded={open} onclick={show}>
+  <button
+    bind:this={trigger}
+    title="Filters"
+    class="filters"
+    class:active
+    aria-label="Filters"
+    aria-haspopup="dialog"
+    aria-expanded={open}
+    onclick={show}
+  >
     <svg
       viewBox="0 0 24 24"
       width="21"
@@ -62,54 +100,71 @@
     {#if viz.hidden.size && !included.length}<button onclick={() => viz.showAllTypes()}>No types ×</button>{/if}
   </div>
 {/if}
-<div class="count" aria-live="polite">{visible} {searching ? (visible === 1 ? "result" : "results") : "shown"}</div>
-<PhoneSheet
+<div class="summary">
+  <div class="count" aria-live="polite">{visible} {searching ? (visible === 1 ? "result" : "results") : "shown"}</div>
+  {#if !viz.phone && active}<button class="reset" onclick={() => viz.resetFilters()}>{@render resetLabel()}</button
+    >{/if}
+</div>
+<Flyout
   bind:this={sheet}
   title="Filters"
-  cancel
-  action="Reset"
-  onaction={() => {
-    chosen = [];
-    facets = {};
-  }}
+  anchor={trigger}
+  onleading={() => sheet.close()}
+  action={viz.phone ? "Reset" : undefined}
+  onaction={reset}
   onclose={() => (open = false)}
 >
+  {#snippet leading()}Cancel{/snippet}
   <div class="choices" bind:this={choices}>
+    {#if !viz.phone}<button class="reset" onclick={reset}>{@render resetLabel()}</button>{/if}
     {#each viz.model.facets as facet}
       <h3>{facet.name}</h3>
       <div class="segments" role="group" aria-label={facet.name}>
         {#each ["all", ...facet.values] as value}
-          <button aria-pressed={(facets[facet.name] ?? "all") === value} onclick={() => (facets[facet.name] = value)}
+          <button
+            aria-pressed={(facets[facet.name] ?? "all") === value}
+            onclick={() => (viz.phone ? (draftFacets[facet.name] = value) : viz.setFacet(facet.name, value))}
             >{value === "all" ? "All" : label(value)}</button
           >
         {/each}
       </div>
     {/each}
     <h3>Document types</h3>
-    <p>Choose one or more. Leave empty to show all.</p>
-    <div class="chips">
-      {#each types as t}
+    {#if viz.phone}<p>Choose one or more. Leave empty to show all.</p>{/if}
+    <div class="chips" style:--rows={Math.max(1, Math.ceil(options.length / 2))}>
+      {#each options as t (t)}
         {@const checked = chosen.includes(t)}
+        {@const matches = !viz.phone && open ? (viz.availableByType.get(t) ?? 0) : null}
         <button
+          class:empty={matches === 0 && !checked}
           aria-pressed={checked}
           style:--dot={viz.colorOf(t)}
-          onclick={() => (chosen = checked ? chosen.filter((v) => v !== t) : [...chosen, t])}
+          onclick={() => toggleType(t)}
         >
           <span class="mark" aria-hidden="true"
             >{#if checked}✓{:else}<i style:background="var(--dot)"></i>{/if}</span
           >{t}
+          {#if matches !== null}<span class="type-count">{matches}</span>{/if}
         </button>
       {/each}
     </div>
   </div>
-  <footer
-    ><button class="apply" onclick={apply} aria-live="polite"
-      >Show {count} {searching ? (count === 1 ? "result" : "results") : count === 1 ? "document" : "documents"}</button
-    ></footer
-  >
-</PhoneSheet>
+  {#if viz.phone}
+    <footer
+      ><button class="apply" onclick={apply} aria-live="polite"
+        >Show {count}
+        {searching ? (count === 1 ? "result" : "results") : count === 1 ? "document" : "documents"}</button
+      ></footer
+    >
+  {/if}
+</Flyout>
 
 <style>
+  .reset-label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
   .search-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 46px;
@@ -228,5 +283,111 @@
     color: var(--page);
     font-weight: 650;
     font-size: var(--text-base);
+  }
+  @media (min-width: 601px) {
+    .search-row {
+      grid-template-columns: minmax(0, 1fr) 36px;
+      gap: 6px;
+    }
+    button {
+      min-height: 32px;
+      min-width: 0;
+      font-size: var(--text-sm);
+    }
+    .filters {
+      border-radius: 8px;
+    }
+    .filters svg {
+      width: 18px;
+      height: 18px;
+    }
+    .filters:hover,
+    .filters[aria-expanded="true"] {
+      color: var(--link);
+      border-color: currentColor;
+    }
+    .summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 30px;
+      margin-top: 5px;
+    }
+    .count {
+      margin: 0;
+      font-size: var(--text-xs);
+      font-variant-numeric: tabular-nums;
+    }
+    .reset {
+      padding: 0 2px;
+      min-height: 28px;
+      color: var(--link);
+    }
+    .choices .reset {
+      float: right;
+      margin-top: 9px;
+    }
+    .segments,
+    .chips {
+      clear: both;
+    }
+    .reset:hover {
+      text-decoration: underline;
+    }
+    .applied {
+      flex-wrap: wrap;
+      gap: 4px;
+      max-height: min(100px, 18vh);
+      overflow: auto;
+    }
+    .applied button {
+      min-height: 28px;
+      max-width: 100%;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      font-size: var(--text-xs);
+    }
+    .applied button:hover {
+      border-color: var(--link);
+    }
+    .chips {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: repeat(var(--rows), auto);
+      grid-auto-flow: column;
+      gap: 2px 12px;
+    }
+    .chips button {
+      min-height: 30px;
+      padding: 0 5px;
+      gap: 5px;
+      text-align: left;
+      justify-content: flex-start;
+      border-color: transparent;
+      background: transparent;
+      border-radius: 6px;
+    }
+    .type-count {
+      margin-left: auto;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink-2);
+    }
+    .chips .empty:not(:hover, :focus-visible),
+    .chips .empty:not(:hover, :focus-visible) .type-count {
+      color: var(--ink-muted);
+    }
+    .chips .empty:not(:hover, :focus-visible) i {
+      opacity: 0.45;
+    }
+    .chips button:hover {
+      border-color: var(--dot);
+    }
+    .segments button:hover {
+      color: var(--link);
+    }
+    h3 {
+      margin: 14px 0 7px;
+      font-size: var(--text-md);
+    }
   }
 </style>

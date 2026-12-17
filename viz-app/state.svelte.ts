@@ -206,6 +206,15 @@ export function createVizState(model: VizModel) {
     );
   };
   const searchHits = $derived(filteredHits(hidden, facetSel));
+  // Count each type before type selection. Search, unlike browsing, spans the whole bundle.
+  const availableByType = $derived.by(() => {
+    const counts = new Map<string, number>();
+    for (const n of model.nodes) {
+      if (match ? !match(n) : neighborIds && !neighborIds.has(n.id)) continue;
+      if (facetOk(n)) counts.set(n.type, (counts.get(n.type) ?? 0) + 1);
+    }
+    return counts;
+  });
   function applyFilters(hiddenTypes: string[], facets: Record<string, string>) {
     const want = new Set(hiddenTypes);
     for (const t of [...hidden]) if (!want.has(t)) hidden.delete(t);
@@ -292,6 +301,9 @@ export function createVizState(model: VizModel) {
         this.clearSelection();
       }
       showReader(true);
+    },
+    get availableByType() {
+      return availableByType;
     },
     applyFilters,
     previewCount(hiddenTypes: string[], facets: Record<string, string>) {

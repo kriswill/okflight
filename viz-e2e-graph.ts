@@ -203,7 +203,9 @@ try {
 
   console.log("4. theme flip repaints: bloom + darkBg swap in place");
   const beforeInk = p.visibleLabelTextures;
-  await page.click("#theme-toggle");
+  await page.click("#settings");
+  await page.click(startDark ? ".appearance button:nth-child(2)" : ".appearance button:last-child");
+  await page.keyboard.press("Escape");
   await settle(page);
   p = await probe(page);
   check(
@@ -217,7 +219,9 @@ try {
   );
   check("darkBg flips with the theme", p.darkBg === !startDark);
   check("bloom follows: 1.5 dark, 0 light", p.bloomIntensity === (p.darkBg ? 1.5 : 0));
-  await page.click("#theme-toggle");
+  await page.click("#settings");
+  await page.click(".appearance button:first-child");
+  await page.keyboard.press("Escape");
   await settle(page);
   p = await probe(page);
   check("flip back restores", p.darkBg === startDark && p.bloomIntensity === (startDark ? 1.5 : 0));

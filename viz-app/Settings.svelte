@@ -1,5 +1,5 @@
 <script lang="ts">
-  import PhoneSheet from "./PhoneSheet.svelte";
+  import Flyout from "./Flyout.svelte";
   import AboutModal from "./AboutModal.svelte";
   import type { VizState } from "./state.svelte";
   const { viz }: { viz: VizState } = $props();
@@ -16,11 +16,19 @@
     },
     { name: "Dark", value: 1, icon: "M21 14A9 9 0 0 1 10 3a9.1 9.1 0 1 0 11 11Z" },
   ];
-  let sheet: PhoneSheet;
+  let sheet: Flyout;
+  let trigger = $state<HTMLButtonElement>();
   let about = $state(false);
 </script>
 
-<button id="settings" aria-label="Settings" aria-haspopup="dialog" onclick={() => sheet.showModal()}>
+<button
+  bind:this={trigger}
+  title="Settings"
+  id="settings"
+  aria-label="Settings"
+  aria-haspopup="dialog"
+  onclick={() => sheet.showModal()}
+>
   <svg
     viewBox="0 0 24 24"
     width="22"
@@ -37,15 +45,17 @@
     <circle cx="12" cy="12" r="3.5" />
   </svg>
 </button>
-<PhoneSheet
+<Flyout
   bind:this={sheet}
   title="Settings"
-  action="Done"
+  anchor={trigger}
+  compact
+  action={viz.phone ? "Done" : undefined}
   onaction={() => sheet.close()}
   onclose={() => (about = false)}
 >
   <div class="preferences">
-    <h3>Appearance</h3>
+    {#if viz.phone}<h3>Appearance</h3>{/if}
     <div class="appearance" role="group" aria-label="Appearance">
       {#each choices as choice}
         <button aria-pressed={viz.themeChoice === choice.value} onclick={() => viz.setTheme(choice.value)}
@@ -86,7 +96,7 @@
     >
   </div>
   {#if about}<AboutModal {viz} onClose={() => (about = false)} />{/if}
-</PhoneSheet>
+</Flyout>
 
 <style>
   button {
@@ -144,5 +154,37 @@
   .about svg:last-child {
     margin-left: auto;
     color: var(--ink-muted);
+  }
+  @media (min-width: 601px) {
+    #settings {
+      min-height: 36px;
+      height: 36px;
+      border-radius: 8px;
+    }
+    #settings svg {
+      width: 19px;
+      height: 19px;
+    }
+    #settings:hover,
+    #settings:focus-visible {
+      background: var(--page);
+      color: var(--link);
+    }
+    .preferences {
+      padding: 14px 16px 12px;
+    }
+    .appearance button {
+      padding: 8px 4px;
+      font-size: var(--text-sm);
+    }
+    .appearance button:hover,
+    .about:hover {
+      color: var(--link);
+    }
+    .about {
+      margin-top: 16px;
+      padding-top: 10px;
+      min-height: 36px;
+    }
   }
 </style>

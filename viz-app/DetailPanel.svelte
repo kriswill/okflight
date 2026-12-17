@@ -1,5 +1,4 @@
 <script lang="ts">
-  import ThemeToggle from "./ThemeToggle.svelte";
   import { formatDate } from "./dates";
   import { familyRows } from "./families";
   import { encodeHash } from "./hash";
@@ -13,9 +12,8 @@
     stageEl: HTMLElement | null;
     /** Bumped by Stage on window resize — clientWidth reads are not reactive. */
     resizeSeq?: number;
-    inlineTheme?: boolean;
   }
-  const { viz, stageEl, resizeSeq = 0, inlineTheme = false }: Props = $props();
+  const { viz, stageEl, resizeSeq = 0 }: Props = $props();
 
   // svelte-ignore state_referenced_locally -- viz's identity never changes
   const md = createMd({
@@ -187,7 +185,6 @@
       {:else}
         <span class="crumb">{filePath.split("/").pop()}</span>
       {/if}
-      {#if inlineTheme}<ThemeToggle {viz} {stageEl} inline />{/if}
       <button class="close" aria-label={viz.phone ? "Back" : "Close"}
         >{#if viz.phone}<svg
             width="22"

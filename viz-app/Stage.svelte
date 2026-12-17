@@ -1,9 +1,7 @@
 <script lang="ts">
   import type { Component } from "svelte";
-  import AboutBadge from "./AboutBadge.svelte";
   import DetailPanel from "./DetailPanel.svelte";
   import type { VizState } from "./state.svelte";
-  import ThemeToggle from "./ThemeToggle.svelte";
   import Tooltip from "./Tooltip.svelte";
 
   interface Props {
@@ -18,17 +16,8 @@
   const { viz, gl: GL, onSceneReady, onFirstFrame }: Props = $props();
 
   let el = $state<HTMLElement | null>(null);
-  // clientWidth is not a signal — the window resize listener below bumps this
-  // so width-derived state (panel width in DetailPanel, the theme toggle's
-  // offset) re-reads it. The GL stage sizes itself off the canvas instead.
+  // Re-read the panel width on resize; clientWidth itself is not reactive.
   let resizeSeq = $state(0);
-  // Leave room for both bottom controls between the sidebar and panel.
-  const inlineTheme = $derived.by(() => {
-    void resizeSeq;
-    if (viz.phone || !el || !viz.panelOpen) return false;
-    const width = el.clientWidth;
-    return width - viz.leftInset - viz.panelPx(width) < 220;
-  });
 </script>
 
 <svelte:window onresize={() => resizeSeq++} />
@@ -38,16 +27,7 @@
     <div id="gl-host"><GL {viz} {onSceneReady} {onFirstFrame} /></div>
   {/if}
   <Tooltip {viz} />
-  <div style:display={viz.panelOpen ? "contents" : "none"}
-    ><DetailPanel {viz} stageEl={el} {resizeSeq} {inlineTheme} /></div
-  >
-  {#if !viz.maximized && !viz.phone}
-    {#if !inlineTheme}<ThemeToggle {viz} stageEl={el} {resizeSeq} />{/if}
-    <div
-      style:display={viz.narrow && (viz.sideOpen || viz.panelOpen) ? "none" : "contents"}
-      style:--side-inset={viz.leftInset + "px"}><AboutBadge {viz} /></div
-    >
-  {/if}
+  <div style:display={viz.panelOpen ? "contents" : "none"}><DetailPanel {viz} stageEl={el} {resizeSeq} /></div>
 </main>
 
 <style>

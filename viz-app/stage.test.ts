@@ -1,4 +1,4 @@
-// Stage chrome tests: panel geometry, theme-toggle placement, and the GL
+// Stage chrome tests: panel geometry, settings placement, and the GL
 // injection seam. The GL stage itself is a DOM-only stub here (bun test
 // must never resolve @threlte/core); the scene wiring that used to be
 // asserted through a recording SceneApi stub now lives in the pure-module
@@ -57,31 +57,21 @@ describe("Stage chrome", () => {
     expect(document.getElementById("panel")).toBeNull();
   });
 
-  test("theme toggle clears the cards index panel until dismissed", () => {
+  test("the index reader can close without floating controls on the canvas", () => {
     const root = { title: "KB", desc: "", body: "# KB", links: [] };
     mountStage(createVizState(buildModel({ nodes: [], edges: [], root })));
-    Object.defineProperty(document.getElementById("stage")!, "clientWidth", { value: 1000 });
-    window.dispatchEvent(new Event("resize"));
-    flushSync();
-    const btn = document.getElementById("theme-toggle")!;
-    expect(btn.style.right).toBe("476px");
+    expect(document.querySelector("#theme-toggle,#about-badge")).toBeNull();
     document.querySelector<HTMLButtonElement>("#panel .close")!.click();
     flushSync();
-    expect(btn.style.right).toBe("16px");
+    expect(document.querySelector("#panel,#theme-toggle,#about-badge")).toBeNull();
   });
 
-  test("theme toggle button hugs the panel's left edge when open", () => {
+  test("opening a document does not add settings to the reader", () => {
     const { state } = mountStage();
-    const stage = document.getElementById("stage")!;
-    Object.defineProperty(stage, "clientWidth", { value: 1000, configurable: true });
-    const btn = document.getElementById("theme-toggle") as HTMLButtonElement;
-    expect(btn.style.right).toBe("16px");
     state.selectConcept("a");
     flushSync();
-    expect(btn.style.right).toBe("476px"); // default panel width (460) + 16
-    state.clearSelection();
-    flushSync();
-    expect(btn.style.right).toBe("16px");
+    expect(document.querySelector("#panel")).not.toBeNull();
+    expect(document.querySelector("#settings,#theme-toggle,#about-badge")).toBeNull();
   });
 });
 

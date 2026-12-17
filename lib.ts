@@ -554,8 +554,13 @@ function posixNormalize(p: string): string | null {
   return out.join("/");
 }
 
-/** Resolve a doc-relative link target to a bundle-relative path (or null if it escapes). */
-export function resolveLink(root: string, docRel: string, target: string): string | null {
+/** Only repository validation accepts dotfiles. Bundle links and viewer attachments exclude them. */
+export function resolveLink(
+  root: string,
+  docRel: string,
+  target: string,
+  scope: "bundle" | "repository" = "bundle",
+): string | null {
   if (isExternal(target) || target.startsWith("//")) return null;
   let clean: string;
   try {
@@ -566,7 +571,7 @@ export function resolveLink(root: string, docRel: string, target: string): strin
   if (!clean || /[\\\0]/.test(clean)) return null;
   const abs = target.startsWith("/") ? resolve(root, clean.slice(1)) : resolve(root, dirname(docRel), clean);
   const rel = relUnder(root, abs);
-  if (!rel || rel.split("/").some((s) => s.startsWith("."))) return null;
+  if (!rel || (scope === "bundle" && rel.split("/").some((s) => s.startsWith(".")))) return null;
   if (existsSync(abs) && !relUnder(realpathSync(root), realpathSync(abs))) return null;
   return rel;
 }

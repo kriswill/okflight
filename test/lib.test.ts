@@ -24,6 +24,7 @@ import {
   pathKind,
   relUnder,
   resolveConceptRef,
+  resolveLink,
   resolvePathField,
   sourceId,
   statusOf,
@@ -527,4 +528,12 @@ test("reference links are edges but inline code is not", () => {
 
 test("caret labels on explicit links are not footnotes", () => {
   expect(extractLinks("[^2](peer.md) and [^a]\n\n[^a]: note")).toEqual(["peer.md"]);
+});
+
+test("only repository validation opts into dot-prefixed link targets", () => {
+  const root = import.meta.dir;
+  const target = ".config/settings.json";
+  expect(resolveLink(root, "index.md", target)).toBeNull();
+  expect(resolveLink(root, "index.md", target, "repository")).toBe(target);
+  expect(resolveLink(root, "index.md", "../.config/settings.json", "repository")).toBeNull();
 });

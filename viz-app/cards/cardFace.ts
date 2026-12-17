@@ -13,6 +13,14 @@ export function inkFor(hex: string): string {
   return relLuminance(hex) > 0.45 ? "#16181d" : "#f6f7f9";
 }
 
+/** A light color-burn pass of each sRGB ink over itself, at 22% strength. */
+export function burnInk(hex: string): string {
+  const color = new THREE.Color(hex).convertLinearToSRGB();
+  const burn = (x: number) => 0.78 * x + 0.22 * (x > 0.5 ? 1 - (1 - x) / x : 0);
+  color.setRGB(burn(color.r), burn(color.g), burn(color.b));
+  return `#${color.getHexString(THREE.LinearSRGBColorSpace)}`;
+}
+
 export interface CardFaceOpts {
   title: string;
   /** Extra lines under the title (focus card only); "" skips. */
@@ -107,6 +115,7 @@ export function makeCardFace(o: CardFaceOpts): THREE.CanvasTexture {
   canvas.height = H;
   const ctx = canvas.getContext("2d")!;
   const ink = o.outline ? (o.ink ?? inkFor(o.bg)) : inkFor(o.bg);
+  const lightFocus = o.outline && o.focusFlow && relLuminance(ink) < 0.45;
   const r = CARD_RADIUS * s;
 
   if (o.outline) {
@@ -120,7 +129,7 @@ export function makeCardFace(o: CardFaceOpts): THREE.CanvasTexture {
     ctx.fill();
     ctx.globalAlpha = 1;
     const border = o.focusFlow ? `color-mix(in srgb, ${o.bg} 70%, ${ink})` : o.bg;
-    if (o.focusFlow) {
+    if (o.focusFlow && !lightFocus) {
       // A shallow elliptical wash on the two edges without connectors.
       ctx.save();
       ctx.clip();
@@ -165,7 +174,7 @@ export function makeCardFace(o: CardFaceOpts): THREE.CanvasTexture {
   const maxW = W - padX * 2;
   const font = (px: number, weight: number) =>
     (ctx.font = `${weight} ${Math.round(px * s)}px ui-sans-serif, system-ui, -apple-system, sans-serif`);
-  ctx.fillStyle = ink;
+  ctx.fillStyle = lightFocus ? "#181818" : ink;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
@@ -186,7 +195,8 @@ export function makeCardFace(o: CardFaceOpts): THREE.CanvasTexture {
   if (descLines.length) {
     y += 4 * s - (titleLh - descLh) / 2;
     font(12, 400);
-    ctx.globalAlpha = 0.75;
+    if (lightFocus) ctx.fillStyle = "#454545";
+    else ctx.globalAlpha = 0.75;
     for (const line of descLines) {
       ctx.fillText(line, W / 2, y);
       y += descLh;

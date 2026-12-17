@@ -47,7 +47,7 @@
   import type { VizState } from "../state.svelte";
   import { tubeGradient } from "./arrowFrame";
   import Card from "./Card.svelte";
-  import { CARD_RADIUS, inkFor } from "./cardFace";
+  import { burnInk, CARD_RADIUS, inkFor } from "./cardFace";
   import { BAND_X, BAND_Y, CARD_W, CARD_H, MARKER_SIZE, fitView, type CardLayout } from "./cardLayout";
   import { cylPose } from "./cylinder";
   import ElbowArrow from "./ElbowArrow.svelte";
@@ -271,21 +271,22 @@
   // index card vs a concept card, by id shape: concepts win lookups outright.
   const isRoot = (r: RenderEntry) => r.id === "";
   const isBundle = (r: RenderEntry) => !isRoot(r) && !viz.model.byId[r.id];
+  // Dark surface -> glow treatment on the lines, judged from the applied
+  // theme's page color (same luminance rule the card faces use for ink).
+  const GLOW = $derived(inkFor(themeVars.bg || "#ffffff") !== "#16181d");
   const colorFor = $derived.by(() => {
     void viz.paletteVersion;
     const m = new Map<string, string>();
     for (const r of motion.renderList) {
       const n = viz.model.byId[r.id];
-      m.set(r.id, n ? viz.colorOf(n.type) : isBundle(r) ? bundleColor(r.id) : NEUTRAL);
+      const color = n ? viz.colorOf(n.type) : isBundle(r) ? bundleColor(r.id) : NEUTRAL;
+      m.set(r.id, GLOW || color === NEUTRAL ? color : burnInk(color));
     }
     return m;
   });
   // Concept cards read as type-colored outlines with page-ink text; the
   // structural cards (root and bundle indexes) are the solid slabs.
   const outlineFor = (r: RenderEntry): boolean => !isRoot(r) && !isBundle(r);
-  // Dark surface -> glow treatment on the lines, judged from the applied
-  // theme's page color (same luminance rule the card faces use for ink).
-  const GLOW = $derived(inkFor(themeVars.bg || "#ffffff") !== "#16181d");
   const titleFor = (r: RenderEntry): string => {
     if (isRoot(r)) return viz.model.root?.title || viz.model.displayName;
     if (isBundle(r)) return viz.model.bundles[r.id]?.title || r.id + "/";

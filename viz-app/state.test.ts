@@ -733,7 +733,7 @@ describe("theme toggle", () => {
     expect(s.theme().neutral).toBe("#4b4e53");
     s.setTheme(0);
     expect(s.theme().ink).toBe("#121316");
-    expect(s.theme().bg).toBe("#ffffff");
+    expect(s.theme().bg).toBe("#f6f6f7");
     expect(s.theme().neutral).toBe("#c4c6ca");
   });
 

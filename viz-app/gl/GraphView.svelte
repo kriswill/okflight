@@ -150,7 +150,7 @@
 
   /* --- paint state (plain fields; effects below are the only writers) ----- */
   // Dark backgrounds get the glow look (additive lines, >1.0 bloom colors);
-  // light ones get ink-on-paper (normal blending, colors fade toward the page).
+  // light ones get ink-on-paper (darken blending, colors fade toward the page).
   let darkBg = true;
   let selected: number | null = null;
   let hoverIdx: number | null = null;
@@ -181,8 +181,11 @@
       activeLabels.push(i);
       sp.userData.opacity = selected !== null && i !== selected && i !== hoverIdx && !isNeighbor ? 0.55 : 1;
       sp.material.opacity = sp.userData.opacity;
-      if (sp.material.map) return;
-      const { tex, aspect } = makeLabelTexture(nodes[i]!.title, theme.labelInk, theme.labelStroke);
+      const ink = darkBg ? theme.labelInk : i === selected ? "#181818" : isNeighbor ? "#383838" : theme.labelInk;
+      if (sp.material.map && sp.userData.ink === ink) return;
+      sp.material.map?.dispose();
+      sp.userData.ink = ink;
+      const { tex, aspect } = makeLabelTexture(nodes[i]!.title, ink, theme.labelStroke, darkBg ? 7 : 4);
       sp.material.map = tex;
       sp.material.needsUpdate = true;
       sp.userData.base = { w: 7.5 * aspect, h: 7.5 };
@@ -326,11 +329,15 @@
     untrack(() => {
       darkBg = isDarkBg(new THREE.Color(theme.bg));
       bloom.intensity = darkBg ? 1.5 : 0;
-      lineMat.blending = darkBg ? THREE.AdditiveBlending : THREE.NormalBlending;
+      // On paper, faint background lines must not paint gaps through darker
+      // connections or nodes. Keep the darker channel at each crossing.
+      lineMat.blending = darkBg ? THREE.AdditiveBlending : THREE.CustomBlending;
+      lineMat.blendEquation = THREE.MinEquation;
+      lineMat.blendEquationAlpha = THREE.AddEquation;
       lineMat.opacity = darkBg ? 0.7 : 1;
       lineMat.needsUpdate = true;
     });
-    // Cached labels retain their ink until the palette changes or teardown.
+    // A theme change also replaces the outline, even if the ink is unchanged.
     return () => {
       for (const sp of labels) {
         sp.material.map?.dispose();

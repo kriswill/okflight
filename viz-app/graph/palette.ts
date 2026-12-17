@@ -55,7 +55,7 @@ export function paintEdgeColors(ca: THREE.Color, cb: THREE.Color, s: EdgeState, 
     ca.multiplyScalar(k);
     cb.multiplyScalar(k);
   } else {
-    // Normal blending: visibility comes from staying darker than the page.
+    // Darken blending: visibility comes from staying darker than the page.
     // The rest of the web stays a visible whisper during a selection.
     const t = s.dim ? (s.hasSelection && !s.active ? 0.85 : 0.84) : s.hasSelection ? 0.08 : 0.42;
     ca.lerp(ctx.bg, t);

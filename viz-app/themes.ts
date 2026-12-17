@@ -52,7 +52,7 @@ const CURATED_THEMES: ThemeDef[] = [
       "--surface-1": "#f6f6f7",
       "--shelf": "#f6f6f7",
       "--page": "#ffffff",
-      "--canvas": "#ffffff",
+      "--canvas": "#f6f6f7",
       "--selection-tint": "14%",
       "--row-hover": "#e8e9ed",
       "--ink-1": "#121316",

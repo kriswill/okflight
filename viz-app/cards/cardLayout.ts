@@ -1,7 +1,7 @@
 // TheBrain-style card layout: the focused concept at the origin, cards that
 // link INTO it on one scrollable band before it, cards it links OUT to on a
-// band after it, ring-2 clusters anchored to their ring-1 parent (they track
-// it under scroll). Directional flow — a 2-hop neighbor connected against
+// band after it, ring-2 clusters anchored to their ring-1 parent (they follow
+// it until either ring stops). Directional flow — a 2-hop neighbor connected against
 // the flow gets no card; arrows always run in-to-out through the focus.
 // Pure data -> geometry; rendering (Threlte) and reactivity live elsewhere.
 
@@ -277,7 +277,7 @@ function placeSide(
 
 /** Position within a band: centered spread along the band axis at the
  *  ring's cross offset, plus an optional band-axis anchor (ring-2 clusters
- *  center on their parent so they track it under scroll). */
+ *  initially center on their parent). */
 function bandCoords(
   flow: CardFlow,
   lane: "in" | "out",
@@ -327,8 +327,8 @@ function spreadAlongBand(placed: CardPlacement[], flow: CardFlow, pitch: number)
 }
 
 /** Ring 2: per-parent clusters on the outer band, centered on the parent's
- *  band position so grandparents/grandchildren track their parent as the
- *  side scrolls; a de-overlap sweep keeps neighboring clusters apart. */
+ *  band position. They scroll together while both rings can advance.
+ *  A de-overlap sweep keeps neighboring clusters apart. */
 function placeRing2(
   links: Ring2Link[],
   lane: "in" | "out",

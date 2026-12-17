@@ -366,6 +366,30 @@ try {
     (window as any).__okf.select("services/core-platform", false);
   });
   await settleMotion(page);
+  // Resizing changes the visible band once, then only the camera eases.
+  const resize = async (x: number) => {
+    await page.hover("#panel .resizer");
+    await page.mouse.down();
+    await page.mouse.move(x, 400);
+    await page.mouse.up();
+    await settle(page);
+  };
+  const cameraProbe = () =>
+    okf<{ builds: number; x: number }>(
+      page,
+      '({builds: window.__okf.cards.tubeBuilds, x: window.__okf.cards.project("services/core-platform").x})',
+    );
+  await resize(840);
+  const start = await cameraProbe();
+  await settleMotion(page);
+  const end = await cameraProbe();
+  check(
+    "camera easing reuses connector tubes",
+    Math.abs(start.x - end.x) > 1 && start.builds > 0 && start.builds === end.builds,
+    JSON.stringify({ start, end }),
+  );
+  await resize(940);
+  await settleMotion(page);
   l = (await layout(page))!;
   check(
     "mega-hub keeps every in-link on one scrollable band (no grid)",
@@ -375,6 +399,7 @@ try {
     "focus keeps full scale on the mega-hub (zoom pinned at 1)",
     (await okf(page, "window.__okf.cards.zoom")) === 1,
   );
+  const beforeScroll = await cameraProbe();
   const faces0 = await okf<number>(page, "window.__okf.cards.faceCount");
   check(
     "face textures are lazy: only window cards are textured on a hub",
@@ -385,6 +410,10 @@ try {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (window as any).__okf.cards.scrollBy("in", 1e9); // slam to the far end
   });
+  check(
+    "scrolling rebuilds visible tubes",
+    (await okf<number>(page, "window.__okf.cards.tubeBuilds")) > beforeScroll.builds,
+  );
   const facesEnd = await okf<number>(page, "window.__okf.cards.faceCount");
   check(
     "textures release behind the scroll (hysteresis keeps the count bounded)",
@@ -523,10 +552,25 @@ try {
   check("back to vertical: hash carries flow=v", await page.evaluate(() => location.hash.includes("flow=v")));
 
   console.log("7. reload restores the cards view from the URL");
+  await page.evaluateOnNewDocument(() => {
+    const observe = () => {
+      if (!performance.getEntriesByName("viz:mount").length) return requestAnimationFrame(observe);
+      if (document.querySelector("#panel .crumb.title") && !document.querySelector("#gl-host canvas"))
+        performance.mark("panel-before-canvas");
+    };
+    requestAnimationFrame(observe);
+  });
   await page.reload();
   await waitInteractive(page);
   await settleMotion(page);
   l = (await layout(page))!;
+  check(
+    "deep-linked panel precedes WebGL, then the canvas mounts",
+    await page.evaluate(
+      () =>
+        performance.getEntriesByName("panel-before-canvas").length === 1 && !!document.querySelector("#gl-host canvas"),
+    ),
+  );
   check("view + focus survive reload", (await okf(page, "window.__okf.view")) === "cards" && l.focusId === "in-a");
 
   console.log("7b. prefers-reduced-motion snaps refocus");

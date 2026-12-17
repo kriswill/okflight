@@ -435,6 +435,9 @@
       get bloomIntensity() {
         return bloom.intensity;
       },
+      get visibleLabelTextures() {
+        return labels.map((sp) => (sp.visible ? (sp.material.map?.uuid ?? null) : null));
+      },
       get labelTextureCount() {
         return labels.filter((s) => s.material.map).length;
       },

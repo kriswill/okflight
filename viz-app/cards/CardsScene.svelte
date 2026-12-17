@@ -40,6 +40,7 @@
   // and the camera (single-writer rule). Dragging rotates one pivot group
   // about the dome center — no per-card work at all.
   import { T, useTask, useThrelte } from "@threlte/core";
+  import { untrack } from "svelte";
   import * as THREE from "three";
   import { ndc as toNdc } from "../gl/pointer";
   import { SIDEBAR_W } from "../gl/viewShift";
@@ -104,6 +105,7 @@
     else if (Math.abs(s.effBand) > motion.window.fadeEnd * FACE_RELEASE) refs.wantFace(false);
   };
 
+  let tubeBuilds = 0;
   const applyArrow = (a: ArrowState, refs: ArrowRefs) => {
     // Invisible arrows (both ends outside the window, or fully faded) get
     // no geometry work at all: a hub's hundreds of hidden connectors would
@@ -116,22 +118,21 @@
     if (refs.tailMesh) refs.tailMesh.visible = visible;
     if (refs.haloMesh) refs.haloMesh.visible = visible;
     if (!visible) return;
-    {
-      const curve = new THREE.CatmullRomCurve3(a.path);
-      // Same CPU gradient array for tube and halo (separate GL buffers).
-      const grad = tubeGradient(refs.from, refs.to, TUBULAR, RADIAL);
-      const old = refs.tubeMesh.geometry;
-      const tube = new THREE.TubeGeometry(curve, TUBULAR, TUBE_R, RADIAL, false);
-      tube.setAttribute("color", new THREE.BufferAttribute(grad, 3));
-      refs.tubeMesh.geometry = tube;
-      old?.dispose();
-      if (refs.haloMesh) {
-        const oldHalo = refs.haloMesh.geometry;
-        const halo = new THREE.TubeGeometry(curve, TUBULAR, HALO_R, RADIAL, false);
-        halo.setAttribute("color", new THREE.BufferAttribute(grad, 3));
-        refs.haloMesh.geometry = halo;
-        oldHalo?.dispose();
-      }
+    tubeBuilds++;
+    const curve = new THREE.CatmullRomCurve3(a.path);
+    // Same CPU gradient array for tube and halo (separate GL buffers).
+    const grad = tubeGradient(refs.from, refs.to, TUBULAR, RADIAL);
+    const old = refs.tubeMesh.geometry;
+    const tube = new THREE.TubeGeometry(curve, TUBULAR, TUBE_R, RADIAL, false);
+    tube.setAttribute("color", new THREE.BufferAttribute(grad, 3));
+    refs.tubeMesh.geometry = tube;
+    old?.dispose();
+    if (refs.haloMesh) {
+      const oldHalo = refs.haloMesh.geometry;
+      const halo = new THREE.TubeGeometry(curve, TUBULAR, HALO_R, RADIAL, false);
+      halo.setAttribute("color", new THREE.BufferAttribute(grad, 3));
+      refs.haloMesh.geometry = halo;
+      oldHalo?.dispose();
     }
     refs.headMesh.position.copy(a.head.pos);
     refs.headMesh.quaternion.copy(a.head.quat);
@@ -210,12 +211,17 @@
 
   /* --- retarget + view targets -------------------------------------------- */
   $effect(() => {
-    motion.setLayout(layout, viz.cardFlow);
-    if (motion.settled) {
-      // Snap paths (first mount, reduced motion, no-op relayout): apply once.
-      applyFrame();
-      invalidate();
-    }
+    // Track only the inputs. Observing motion.settled here would retarget
+    // every arrow when a camera tween finishes, even on an unchanged layout.
+    const next = layout;
+    const flow = viz.cardFlow;
+    untrack(() => {
+      motion.setLayout(next, flow);
+      if (motion.settled) {
+        applyFrame();
+        invalidate();
+      }
+    });
   });
 
   const rightInset = $derived(viz.sel.kind !== "none" || viz.cardsIndexDoc ? viz.panelPx($size.width) : 0);
@@ -480,6 +486,9 @@
       },
       get overflow() {
         return motion.overflow.map((o) => ({ ...o }));
+      },
+      get tubeBuilds() {
+        return tubeBuilds;
       },
       get zoom() {
         return motion.view.zoom;

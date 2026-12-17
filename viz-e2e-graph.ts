@@ -51,6 +51,7 @@ interface Probe {
   bloomIntensity: number;
   visibleLabelCount: number;
   labelTextureCount: number;
+  visibleLabelTextures: (string | null)[];
   dimmedCount: number;
   viewOffsetX: number;
   flying: boolean;
@@ -74,6 +75,7 @@ const probe = (page: Page): Promise<Probe> =>
         bloomIntensity: p.bloomIntensity,
         visibleLabelCount: p.visibleLabelCount,
         labelTextureCount: p.labelTextureCount,
+        visibleLabelTextures: p.visibleLabelTextures,
         dimmedCount: p.dimmedCount,
         viewOffsetX: p.viewOffsetX,
         flying: p.flying,
@@ -196,10 +198,19 @@ try {
   check("a 6px drag over a sphere never selects it", p.selected === inAIdx);
 
   console.log("4. theme flip repaints: bloom + darkBg swap in place");
+  const beforeInk = p.visibleLabelTextures;
   await page.click("#theme-toggle");
   await settle(page);
   p = await probe(page);
-  check("theme change rebuilds only visible textures", p.labelTextureCount === p.visibleLabelCount);
+  check(
+    "theme change rebuilds only visible textures",
+    p.labelTextureCount === p.visibleLabelCount &&
+      p.visibleLabelTextures.filter(Boolean).length === p.visibleLabelCount,
+  );
+  check(
+    "resident labels receive fresh textures",
+    p.visibleLabelTextures.some((id, i) => id && beforeInk[i] && id !== beforeInk[i]),
+  );
   check("darkBg flips with the theme", p.darkBg === !startDark);
   check("bloom follows: 1.95 dark, 0 light", p.bloomIntensity === (p.darkBg ? 1.95 : 0));
   await page.click("#theme-toggle");

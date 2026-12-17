@@ -101,6 +101,8 @@ export function makeChipFace(o: ChipFaceOpts): THREE.CanvasTexture {
   return tex;
 }
 
+export const CARD_RADIUS = 10;
+
 export function makeCardFace(o: CardFaceOpts): THREE.CanvasTexture {
   const s = 2 * o.dpr; // supersample: 2 texture px per world px per dpr
   const W = Math.round(o.w * s);
@@ -110,7 +112,7 @@ export function makeCardFace(o: CardFaceOpts): THREE.CanvasTexture {
   canvas.height = H;
   const ctx = canvas.getContext("2d")!;
   const ink = o.outline ? (o.ink ?? inkFor(o.bg)) : inkFor(o.bg);
-  const r = 10 * s;
+  const r = CARD_RADIUS * s;
 
   if (o.outline) {
     // Transparent body (the canvas stays clear) with a faint tint so the

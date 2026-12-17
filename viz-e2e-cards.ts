@@ -192,6 +192,18 @@ try {
     "clicked dir card becomes the bundle focus",
     l.focusId === "decisions" && l.rootFocus === false && l.byId["decisions"]?.kind === "focus",
   );
+  // A square slab reaching the face edges shows through the transparent
+  // corners. Check the applied mesh sizes, not the inset formula itself.
+  const size = await okf<{ face: number[]; backing: number[] } | null>(
+    page,
+    'window.__okf.cards.solidSize("decisions")',
+  );
+  const focus = l.byId["decisions"]!;
+  check(
+    "solid focus retains its full face and insets the backing 4 units on all sides",
+    !!size && eq(size.face, [focus.w, focus.h]) && eq(size.backing, [focus.w - 8, focus.h - 8]),
+    JSON.stringify(size),
+  );
   check("root card sits in the in-row", l.byId[""]?.kind === "root" && l.byId[""]?.lane === "in");
   check(
     "bundle out-row lists the bundle's concepts",

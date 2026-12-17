@@ -48,7 +48,7 @@
   import type { VizState } from "../state.svelte";
   import { tubeGradient } from "./arrowFrame";
   import Card from "./Card.svelte";
-  import { inkFor } from "./cardFace";
+  import { CARD_RADIUS, inkFor } from "./cardFace";
   import { BAND_X, BAND_Y, fitView, type CardLayout } from "./cardLayout";
   import { cylPose } from "./cylinder";
   import ElbowArrow from "./ElbowArrow.svelte";
@@ -92,7 +92,9 @@
     // Aperture depth cue: the whole card shrinks with its sample scale
     // (arrow anchors and picking follow it inside the motion store).
     refs.group.scale.setScalar(s.scale * (hovered === id ? 1.03 : 1));
-    refs.boxMesh.scale.set(s.w * s.sx, s.h * s.sy, DEPTH);
+    // Inset the slab past the rounded face corner along its diagonal.
+    const inset = Math.ceil(CARD_RADIUS * (1 - Math.SQRT1_2)) + 1;
+    refs.boxMesh.scale.set((s.w - 2 * inset) * s.sx, (s.h - 2 * inset) * s.sy, DEPTH);
     refs.faceMesh.scale.set(s.w * s.sx, s.h * s.sy, 1);
     refs.boxMat.opacity = s.opacity;
     refs.faceMat.opacity = s.opacity;
@@ -496,6 +498,14 @@
       /** Live face-texture count — the lazy-texture bound under test. */
       get faceCount() {
         return [...cardRefs.values()].filter((r) => r.hasFace()).length;
+      },
+      /** Actual local mesh sizes, before the shared hover and aperture scale. */
+      solidSize: (id: string) => {
+        const refs = cardRefs.get(id);
+        if (!refs?.boxMesh.visible || !refs.group.visible) return null;
+        const face = refs.faceMesh.scale;
+        const box = refs.boxMesh.scale;
+        return { face: [face.x, face.y], backing: [box.x, box.y] };
       },
       pose: (id: string) => {
         const p = motion.pose(id);

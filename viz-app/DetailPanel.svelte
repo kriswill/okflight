@@ -340,6 +340,14 @@
     margin-right: auto;
   }
   .bar .close {
+    --target: 32px;
+    width: var(--target);
+    height: var(--target);
+    margin-block: calc((1em - var(--target)) / 2);
+    margin-right: calc((0.62em - var(--target)) / 2);
+    border-radius: 7px;
+    display: grid;
+    place-items: center;
     flex: none;
     cursor: pointer;
     color: var(--ink-muted);
@@ -348,6 +356,16 @@
     border: 0;
     background: none;
     padding: 0;
+  }
+  .bar .close:hover,
+  .bar .close:focus-visible {
+    color: var(--ink-1);
+    background: var(--grid);
+  }
+  @media (pointer: coarse), (max-width: 600px) {
+    .bar .close {
+      --target: 44px;
+    }
   }
   #panel h2 {
     font-size: var(--text-lg);

@@ -272,9 +272,9 @@ describe("cards view mode", () => {
     viz.setCardFlow("h");
     flushSync();
     expect(location.hash).toBe("#c/wiki/architecture?flow=h");
-    viz.setAutoFlow();
+    viz.setSecondHop("compact");
     flushSync();
-    expect(location.hash).toBe("#c/wiki/architecture");
+    expect(location.hash).toBe("#c/wiki/architecture?flow=h");
   });
 
   test("__okf exposes view accessors for browser automation", () => {

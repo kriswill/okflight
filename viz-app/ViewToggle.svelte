@@ -56,25 +56,18 @@
             <button
               class="seg"
               aria-label="Left to right"
-              aria-pressed={!viz.autoFlow && viz.cardFlow === "h"}
-              class:active={viz.layoutFlow === "h"}
+              aria-pressed={viz.cardFlow === "h"}
+              class:active={viz.cardFlow === "h"}
               onclick={() => viz.setCardFlow("h")}>→</button
             >
             <button
               class="seg"
               aria-label="Top to bottom"
-              aria-pressed={!viz.autoFlow && viz.cardFlow === "v"}
-              class:active={viz.layoutFlow === "v"}
+              aria-pressed={viz.cardFlow === "v"}
+              class:active={viz.cardFlow === "v"}
               onclick={() => viz.setCardFlow("v")}>↓</button
             >
           </div>
-          <label
-            ><input
-              type="checkbox"
-              checked={viz.autoFlow}
-              onchange={() => (viz.autoFlow ? viz.setCardFlow(viz.layoutFlow) : viz.setAutoFlow())}
-            /> Fit direction to window</label
-          >
           <div class="row" id="hops"
             ><span>Connections</span>{#each [2, 1] as const as n}<button
                 class="seg"
@@ -83,6 +76,19 @@
                 onclick={() => viz.setIsolate(n)}>{n}-hop</button
               >{/each}</div
           >
+          {#if viz.cardsDepth === 2}
+            <div class="row" id="second-hop" role="group" aria-label="Second hop">
+              <span>Second hop</span>
+              {#each ["auto", "labels", "compact"] as const as mode}
+                <button
+                  class="seg"
+                  class:active={viz.secondHop === mode}
+                  aria-pressed={viz.secondHop === mode}
+                  onclick={() => viz.setSecondHop(mode)}>{mode}</button
+                >
+              {/each}
+            </div>
+          {/if}
         {:else}<IsolateControl {viz} />{/if}
       </div>
     </details>
@@ -93,8 +99,7 @@
   #viewtoggle,
   .row,
   button,
-  summary,
-  label {
+  summary {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -154,7 +159,7 @@
     top: 46px;
     left: 50%;
     transform: translateX(-50%);
-    width: min(17.1875rem, 95vw);
+    width: min(21rem, 95vw);
     padding: 15px;
     display: grid;
     gap: 12px;
@@ -166,9 +171,6 @@
   .row span {
     margin-right: auto;
   }
-  label {
-    cursor: pointer;
-  }
   #flow button {
     font-size: var(--text-lg);
   }
@@ -176,7 +178,18 @@
     flex-wrap: wrap;
     gap: 2px;
   }
-  #hops {
+  .options .seg.active {
+    background: var(--page);
+    color: var(--link);
+  }
+  #second-hop span {
+    min-width: 6em;
+  }
+  #second-hop button {
+    padding-inline: 0.55em;
+  }
+  #hops,
+  #second-hop {
     padding-top: 10px;
     border-top: 1px solid var(--grid);
   }

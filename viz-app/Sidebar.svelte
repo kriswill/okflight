@@ -80,7 +80,7 @@
     top: var(--toolbar-h, 0px);
     left: 0;
     bottom: 0;
-    width: min(260px, 100%);
+    width: min(280px, 100%);
     border-right: 1px solid var(--grid);
     background: var(--surface-1);
     display: flex;

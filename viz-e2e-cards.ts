@@ -71,7 +71,7 @@ try {
   const pageErrors: string[] = [];
   page.on("pageerror", (e) => pageErrors.push(String(e)));
 
-  console.log("1. default load is the cards view (2 hops, auto); view=graph opts out");
+  console.log("1. default load is the cards view (2 hops, horizontal); view=graph opts out");
   await page.goto("file://" + HTML);
   await waitInteractive(page);
   check("view is cards", (await okf(page, "window.__okf.view")) === "cards");
@@ -80,28 +80,34 @@ try {
     "scene anchors stay off the canvas child list",
     await page.evaluate(() => !!document.querySelector("#gl-host canvas > div[hidden]")),
   );
-  const autoChecked = () => page.$eval("#viewtoggle input", (el) => (el as HTMLInputElement).checked);
-  const autoVertical = async () => {
+  const horizontal = async () => {
     const outgoing = (await layout(page))!.cards.filter((c) => c.lane === "out" && c.ring === 1);
-    return (await autoChecked()) && outgoing.length > 0 && outgoing.every((c) => c.y === -180);
+    return outgoing.length > 0 && outgoing.every((c) => c.x === 320);
   };
-  check("Auto stacks rows when both panels leave 680px", await autoVertical());
+  check("default remains horizontal with only 660px available", await horizontal());
   await page.click("#viewtoggle summary");
   await page.click("#flow button");
+  await page.click("#second-hop button:last-child");
   await settleMotion(page);
   await page.reload();
   await waitInteractive(page);
   await settleMotion(page);
-  const outgoing = (await layout(page))!.cards.filter((c) => c.lane === "out" && c.ring === 1);
   check(
     "explicit horizontal layout survives reload",
-    !(await autoChecked()) && outgoing.length > 0 && outgoing.every((c) => c.x === 320),
+    (await horizontal()) && (await page.evaluate(() => location.hash.includes("flow=h"))),
   );
+  check(
+    "compact preference survives reload",
+    await page.$eval("#second-hop button:last-child", (el) => el.getAttribute("aria-pressed") === "true"),
+  );
+  await page.click("#viewtoggle summary");
+  await page.click("#second-hop button");
+  await page.keyboard.press("Escape");
   await page.evaluate(() => {
     location.hash = "";
   });
   await settleMotion(page);
-  check("returning to a bare hash restores Auto", await autoVertical());
+  check("bare hash uses horizontal direction", await horizontal());
   check("bare hash on load (all defaults)", await page.evaluate(() => location.hash === ""));
   check(
     "hops control offers 2-hop then 1-hop, no off",
@@ -114,7 +120,7 @@ try {
     await page.evaluate(
       () =>
         [...document.querySelectorAll("#viewtoggle .seg")].map((b) => b.textContent!.trim()).join(",") ===
-          "cards,3D,→,↓,2-hop,1-hop" && !document.querySelector("#isolate"),
+          "cards,3D,→,↓,2-hop,1-hop,auto,labels,compact" && !document.querySelector("#isolate"),
     ),
   );
   await page.evaluate(() => {
@@ -386,10 +392,10 @@ try {
   check(
     "panel inset honored: focus centers in the unobstructed region (camera tween settled)",
     await page.evaluate(() => {
-      // viewport 1400, sidebar 260, open panel 460 -> center at (1400+260-460)/2.
+      // viewport 1400, sidebar 280, open panel 460 -> center at (1400+280-460)/2.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const p = (window as any).__okf.cards.project("in-a");
-      return Math.abs(p.x - 600) < 2;
+      return Math.abs(p.x - 610) < 2;
     }),
   );
 
@@ -709,7 +715,7 @@ try {
             const dot = link.querySelector(".dot")!.getBoundingClientRect();
             const tip = path.getPointAtLength(path.getTotalLength()).matrixTransform(path.getScreenCTM()!);
             return (
-              parseFloat(getComputedStyle(link).fontSize) === (size * 13) / 16 &&
+              parseFloat(getComputedStyle(link).fontSize) === (size * 14) / 16 &&
               Math.abs(tip.y - dot.top - dot.height / 2) < 0.5
             );
           })

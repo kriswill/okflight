@@ -59,7 +59,7 @@
         isolate: viz.isolateDepth,
         facets: { ...viz.facetSel },
         view: viz.viewMode,
-        flow: viz.autoFlow ? "auto" : viz.cardFlow,
+        flow: viz.flowParam,
       },
     });
     if (currentState === h) return;

@@ -5,11 +5,24 @@
 </script>
 
 {#if viz.hover}
-  {@const n = viz.model.nodes[viz.hover.i]}
-  <div id="tip" style="left:{viz.hover.x}px; top:{viz.hover.y}px">
-    <b>{n.title}</b><span class="t">{n.type}</span>
-    <div class="d">{n.desc}</div>
-  </div>
+  {@const h = viz.hover}
+  {#if "title" in h}
+    <div
+      id="tip"
+      class="marker"
+      class:left={h.left}
+      class:above={h.above}
+      style="left:{h.x}px; top:{h.y}px; max-width:min(320px, {h.room}px)"
+    >
+      <b>{h.title}</b><span class="t">{h.type}</span>
+    </div>
+  {:else}
+    {@const n = viz.model.nodes[h.i]}
+    <div id="tip" style="left:{viz.hover.x}px; top:{viz.hover.y}px">
+      <b>{n.title}</b><span class="t">{n.type}</span>
+      <div class="d">{n.desc}</div>
+    </div>
+  {/if}
 {/if}
 
 <style>
@@ -23,6 +36,17 @@
     padding: 8px 10px;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
     z-index: 3;
+  }
+  .marker {
+    width: max-content;
+    overflow-wrap: anywhere;
+    font-size: var(--text-md);
+  }
+  .marker.left {
+    translate: -100% 0;
+  }
+  .marker.above {
+    transform: translateY(-100%);
   }
   #tip b {
     display: block;

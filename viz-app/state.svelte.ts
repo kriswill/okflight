@@ -1,6 +1,7 @@
 // Reactive core of the viewer (Svelte 5 runes). Components bind to this;
 // Stage.svelte bridges it into the imperative GraphScene.
 import { SvelteSet } from "svelte/reactivity";
+import { bundleCardGraph, cardGraph, rootCardGraph } from "./cards/cardLayout";
 import { nameColor } from "./color";
 import { conceptTree, neighborsWithin, treeIds, type ConceptNode, type ConceptTree, type VizModel } from "./data";
 import type { Selection } from "./hash";
@@ -8,12 +9,12 @@ import { buildSearch, type Hit } from "./search";
 import { SIDEBAR_W } from "./gl/viewShift";
 import { applyThemeVars, defaultThemeIndex, SLOT_COUNT, THEMES } from "./themes";
 
-export interface Hover {
-  i: number;
-  x: number;
-  y: number;
-}
+export type Hover = { x: number; y: number } & (
+  { i: number } | { title: string; type: string; left: boolean; above: boolean; room: number }
+);
 
+const SECOND_HOP_KEY = "okfVizSecondHop";
+type SecondHop = "auto" | "labels" | "compact";
 const PANEL_KEY = "okfVizPanelW";
 const THEME_KEY = "okfVizTheme";
 const LEGEND_KEY = "okfVizLegendCollapsed";
@@ -47,7 +48,10 @@ export function createVizState(model: VizModel) {
   // independent of selection so it survives select/clear cycles.
   let viewMode = $state<"graph" | "cards">("cards");
   // Cards-view flow orientation: "h" = left-right (default), "v" = top-down.
-  let cardFlow = $state<"v" | "h">("h");
+  // Preserve an omitted direction in shared links without rotating the scene on resize.
+  let flowParam = $state<"v" | "h" | "auto">("auto");
+  const savedHop = typeof localStorage === "undefined" ? null : localStorage.getItem(SECOND_HOP_KEY);
+  let secondHop = $state<SecondHop>(savedHop === "labels" || savedHop === "compact" ? savedHop : "auto");
   // facet name -> "all" or one of that facet's values; keyed in model.facets
   // order (load-bearing: hash.ts's encode walks this same order). Always
   // replaced wholesale (never mutated in place) so effects tracking the
@@ -159,18 +163,27 @@ export function createVizState(model: VizModel) {
   let explorer = $state<boolean | null>(null);
   let reader = $state<boolean | null>(null);
   let wide = $state(false);
-  let autoFlow = $state(true);
   const narrow = $derived(viewport.width < 900);
   const singlePanel = $derived(viewport.width < 1180);
   const hasDoc = $derived(sel.kind !== "none" || !!cardsIndexDoc);
   const sideOpen = $derived(!wide && (explorer ?? (!narrow && !(singlePanel && reader))));
   const panelOpen = $derived(!wide && hasDoc && (reader ?? viewport.width >= 1180));
   const leftInset = $derived(sideOpen && !narrow ? SIDEBAR_W : 0);
-  const panelPx = (width: number) => Math.min(panelW || Math.min(460, width * 0.85), width * 0.92);
+  const horizontalRoom = 820;
+  const panelPx = (width: number) => {
+    // Widen only into spare room, leaving space for the cards.
+    const available = width - leftInset - horizontalRoom;
+    const preferred = Math.min(520, Math.max(460, available), width * 0.85);
+    return Math.min(panelW || preferred, width * 0.92);
+  };
   const rightInset = $derived(panelOpen && !narrow ? panelPx(viewport.width) : 0);
-  const layoutFlow = $derived(
-    autoFlow && viewport.width - leftInset - rightInset < 820 && viewport.height > 450 ? "v" : cardFlow,
-  );
+  const cardsDepth = $derived(isolateDepth === 2 ? 2 : 1);
+  const cardsGraph = $derived.by(() => {
+    if (viewMode !== "cards") return null;
+    if (focusedConcept) return cardGraph(model, focusedConcept.id, cardsDepth, visible);
+    if (cardsBundle) return bundleCardGraph(model, cardsBundle, cardsDepth, visible);
+    return rootCardGraph(model, visible, cardsDepth);
+  });
   function showExplorer(v: boolean) {
     wide = false;
     explorer = v;
@@ -215,15 +228,15 @@ export function createVizState(model: VizModel) {
     get rightInset() {
       return rightInset;
     },
-    get layoutFlow() {
-      return layoutFlow;
+    get cardsGraph() {
+      return cardsGraph;
     },
-    get autoFlow() {
-      return autoFlow;
+    get secondHop() {
+      return secondHop;
     },
-    setAutoFlow() {
-      autoFlow = true;
-      cardFlow = "h";
+    setSecondHop(mode: SecondHop) {
+      secondHop = mode;
+      if (typeof localStorage !== "undefined") localStorage.setItem(SECOND_HOP_KEY, mode);
     },
     resize(width: number, height: number) {
       if (width < 900 !== narrow || width < 1180 !== singlePanel) {
@@ -376,8 +389,7 @@ export function createVizState(model: VizModel) {
       query = q;
       isolateDepth = view === "cards" && isolate === 0 ? 2 : isolate;
       viewMode = view;
-      cardFlow = flow === "auto" ? "h" : flow;
-      autoFlow = flow === "auto";
+      flowParam = flow;
       facetSel = Object.fromEntries(
         model.facets.map((f) => {
           const v = sel[f.name];
@@ -414,16 +426,16 @@ export function createVizState(model: VizModel) {
     /** Card-layout ring depth: the view inherently shows the direct ring, so
      *  only 2 hops (the default) widens it; anything else means 1. */
     get cardsDepth(): 1 | 2 {
-      return isolateDepth === 2 ? 2 : 1;
+      return cardsDepth;
+    },
+    get flowParam() {
+      return flowParam;
     },
     get cardFlow() {
-      return cardFlow;
+      return flowParam === "auto" ? "h" : flowParam;
     },
     setCardFlow(f: "v" | "h") {
-      if (f === "v" || f === "h") {
-        cardFlow = f;
-        autoFlow = false;
-      }
+      if (f === "v" || f === "h") flowParam = f;
     },
 
     get facetSel() {
@@ -471,7 +483,7 @@ export function createVizState(model: VizModel) {
     persistPanelW() {
       if (panelW && typeof localStorage !== "undefined") localStorage.setItem(PANEL_KEY, String(panelW));
     },
-    /** Effective panel width in px for a given stage width (legacy clamp). */
+    /** Effective panel width in px for a given stage width. */
     panelPx(stageWidth: number) {
       return panelPx(stageWidth);
     },

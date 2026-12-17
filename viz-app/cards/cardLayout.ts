@@ -28,6 +28,8 @@ export const GAP_Y = 28;
 export type CardFlow = "v" | "h";
 export const FOCUS_Z = 6;
 const HEAD_SIZE = 10;
+export const MARKER_SIZE = 36;
+const MARKER_OFFSET = 80 + MARKER_SIZE / 2;
 
 export interface CardEntry {
   id: string;
@@ -335,8 +337,12 @@ function placeRing2(
   ring1: CardPlacement[],
   cards: CardPlacement[],
   flow: CardFlow,
+  compact: boolean,
 ): CardPlacement[] {
   const placed: CardPlacement[] = [];
+  const pitch = compact ? MARKER_SIZE + GAP_Y : flow === "v" ? CARD_W + GAP_X : CARD_H + GAP_Y;
+  const offset = flow === "v" ? BAND_Y[1] + CARD_H / 2 : BAND_X[1] + CARD_W / 2;
+  const cross = (lane === "in" ? 1 : -1) * (offset + MARKER_OFFSET);
   const byParent = new Map<string, Ring2Link[]>();
   for (const l of links) (byParent.get(l.parent) ?? byParent.set(l.parent, []).get(l.parent)!).push(l);
   for (const [parentId, kids] of byParent) {
@@ -344,29 +350,32 @@ function placeRing2(
     if (!parent) continue;
     const anchor = flow === "v" ? parent.x : parent.y;
     kids.forEach((kid, i) => {
+      const delta = (i - (kids.length - 1) / 2) * pitch;
       placed.push({
         id: kid.id,
         kind: kid.kind,
         lane,
         ring: 2,
-        ...bandCoords(flow, lane, 2, i, kids.length, anchor),
+        ...(compact
+          ? flow === "v"
+            ? { x: anchor + delta, y: cross }
+            : { x: -cross, y: anchor - delta }
+          : bandCoords(flow, lane, 2, i, kids.length, anchor)),
         z: 0,
-        w: CARD_W,
-        h: CARD_H,
+        w: compact ? MARKER_SIZE : CARD_W,
+        h: compact ? MARKER_SIZE : CARD_H,
         parentId,
         twoWay: false,
       });
     });
   }
-  spreadAlongBand(placed, flow, flow === "v" ? CARD_W + GAP_X : CARD_H + GAP_Y);
+  spreadAlongBand(placed, flow, pitch);
   cards.push(...placed);
   return placed;
 }
 
-export function layoutCards(g: CardGraph, opts?: { flow?: CardFlow }): CardLayout {
-  const flow = opts?.flow ?? "v";
+function placeCards(g: CardGraph, flow: CardFlow, compact: boolean) {
   const cards: CardPlacement[] = [];
-  const arrows: ArrowSpec[] = [];
 
   const focus: CardPlacement = {
     id: g.focusId,
@@ -385,8 +394,51 @@ export function layoutCards(g: CardGraph, opts?: { flow?: CardFlow }): CardLayou
 
   const inPlaced = placeSide(g.in1, "in", g.focusId, cards, flow);
   const outPlaced = placeSide(g.out1, "out", g.focusId, cards, flow);
-  const in2Placed = placeRing2(g.in2, "in", inPlaced, cards, flow);
-  const out2Placed = placeRing2(g.out2, "out", outPlaced, cards, flow);
+  const in2Placed = placeRing2(g.in2, "in", inPlaced, cards, flow, compact);
+  const out2Placed = placeRing2(g.out2, "out", outPlaced, cards, flow, compact);
+  const bounds = {
+    minX: Math.min(...cards.map((c) => c.x - c.w / 2)),
+    maxX: Math.max(...cards.map((c) => c.x + c.w / 2)),
+    minY: Math.min(...cards.map((c) => c.y - c.h / 2)),
+    maxY: Math.max(...cards.map((c) => c.y + c.h / 2)),
+  };
+  return { cards, bounds, inPlaced, outPlaced, in2Placed, out2Placed };
+}
+
+export function layoutCards(g: CardGraph, opts?: { flow?: CardFlow; compactOuter?: boolean }): CardLayout {
+  const flow = opts?.flow ?? "v";
+  return connectCards(g, flow, placeCards(g, flow, !!opts?.compactOuter));
+}
+
+/** Measure full-size labels once per neighborhood, not per resize. The outer
+ * bands scroll from the center; a far-off parent costs travel even if its
+ * cluster has just one child. Both sides use the more demanding budget. */
+export function adaptiveLayout(g: CardGraph, flow: CardFlow) {
+  const full = placeCards(g, flow, false);
+  let span = 0;
+  for (const c of full.cards) {
+    if (c.ring !== 2) continue;
+    span = Math.max(span, flow === "v" ? 2 * Math.abs(c.x) + c.w : 2 * Math.abs(c.y) + c.h);
+  }
+  let current: CardLayout | undefined;
+  let compact = false;
+  return (width: number, height: number) => {
+    const zoom = fitView(full.bounds, width, height, flow).zoom;
+    const room = flow === "v" ? width - 48 : height;
+    // Both rings use 15px titles. Allow a little headroom before restoring
+    // labels so a small resize near the boundary doesn't toggle them twice.
+    const next = span > 0 && (15 * zoom < (compact ? 13.5 : 13) || span * zoom > room * (compact ? 1.4 : 1.5));
+    if (!current || next !== compact) {
+      compact = next;
+      current = connectCards(g, flow, compact ? placeCards(g, flow, true) : full);
+    }
+    return current;
+  };
+}
+
+function connectCards(g: CardGraph, flow: CardFlow, placed: ReturnType<typeof placeCards>): CardLayout {
+  const { cards, bounds, inPlaced, outPlaced, in2Placed, out2Placed } = placed;
+  const arrows: ArrowSpec[] = [];
   const byId = Object.fromEntries(cards.map((c) => [c.id, c]));
 
   // Ring 1 in: card exit-edge center to its own slot on the focus entry
@@ -467,12 +519,6 @@ export function layoutCards(g: CardGraph, opts?: { flow?: CardFlow }): CardLayou
     }
   }
 
-  const bounds = {
-    minX: Math.min(...cards.map((c) => c.x - c.w / 2)),
-    maxX: Math.max(...cards.map((c) => c.x + c.w / 2)),
-    minY: Math.min(...cards.map((c) => c.y - c.h / 2)),
-    maxY: Math.max(...cards.map((c) => c.y + c.h / 2)),
-  };
   return { focusId: g.focusId, rootFocus: g.root, cards, arrows, byId, bounds };
 }
 

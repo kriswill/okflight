@@ -8,6 +8,8 @@ import type { ConceptNode } from "../data";
 import { buildModel } from "../data";
 import { cfg, node } from "../test-helpers";
 import {
+  MARKER_SIZE,
+  adaptiveLayout,
   BAND_X,
   BAND_Y,
   CARD_H,
@@ -566,4 +568,46 @@ describe("fitView", () => {
     expect(degenerate.zoom).toBe(1);
     expect(degenerate.cross).toBe(0);
   });
+});
+
+for (const flow of ["h", "v"] as const) {
+  test(`${flow} markers reclaim space without changing the first hop`, () => {
+    const g = cardGraph(model(), "hub", 2, all)!;
+    const fit = adaptiveLayout(g, flow);
+    expect(fit(1800, 1000)).toEqual(layoutCards(g, { flow }));
+    expect(fit(600, 400)).toEqual(layoutCards(g, { flow, compactOuter: true }));
+    const full = layoutCards(g, { flow });
+    const small = layoutCards(g, { flow, compactOuter: true });
+    expect(fitView(small.bounds, 600, 400, flow).zoom).toBeGreaterThan(fitView(full.bounds, 600, 400, flow).zoom);
+    for (const c of small.cards) {
+      if (c.ring !== 2) expect(c).toEqual(full.byId[c.id]);
+      else expect([c.w, c.h]).toEqual([MARKER_SIZE, MARKER_SIZE]);
+    }
+  });
+}
+
+test("label zoom uses the full extent and has a dead band during resizing", () => {
+  const fit = adaptiveLayout(cardGraph(model(), "hub", 2, all)!, "h");
+  const labels = fit(1450, 900);
+  expect(labels.byId["in2-f"]!.w).toBe(CARD_W);
+  const compact = fit(1440, 900);
+  expect(compact.byId["in2-f"]!.w).toBe(MARKER_SIZE);
+  expect(fit(1450, 900)).toBe(compact);
+  expect(fit(1510, 900)).toEqual(labels);
+});
+
+test("the denser side sets both rings and labels return only with spare scrolling room", () => {
+  const g = cardGraph(model(), "hub", 2, all)!;
+  g.in1 = g.in1.slice(0, 1);
+  g.in2 = Array.from({ length: 10 }, (_, i) => ({ id: `child${i}`, parent: g.in1[0]!.id, kind: "card" }));
+  const fit = adaptiveLayout(g, "h");
+  // 10 labels span 892px; 600px permits 900px, 590px only 885px.
+  expect(fit(1800, 600).byId["out2-g"]!.w).toBe(CARD_W);
+  const compact = fit(1800, 590);
+  expect(compact.byId["out2-g"]!.w).toBe(MARKER_SIZE);
+  expect(fit(1800, 600)).toBe(compact);
+  expect(fit(1800, 640).byId["out2-g"]!.w).toBe(CARD_W);
+  const rows = adaptiveLayout(g, "v");
+  expect(rows(1200, 1000).byId["out2-g"]!.w).toBe(MARKER_SIZE);
+  expect(rows(1800, 1000).byId["out2-g"]!.w).toBe(CARD_W);
 });

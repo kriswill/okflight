@@ -137,7 +137,7 @@ try {
   check("no selection, nothing dimmed, not flying", p.selected === null && p.dimmedCount === 0 && p.flying === false);
   check("resident labels: exactly the top-28 by degree", p.visibleLabelCount === 28, `got ${p.visibleLabelCount}`);
   check("only resident labels allocate textures at startup", p.labelTextureCount === p.visibleLabelCount);
-  check("sidebar-only view shift recenters left of center", p.viewOffsetX === -130, `got ${p.viewOffsetX}`);
+  check("sidebar-only view shift recenters left of center", p.viewOffsetX === -140, `got ${p.viewOffsetX}`);
   check("bloom follows the theme", p.bloomIntensity === (p.darkBg ? 1.95 : 0));
   const startDark = p.darkBg;
 
@@ -152,7 +152,7 @@ try {
   await settleFly(page);
   p = await probe(page);
   check("selection recorded", p.selected === hubIdx);
-  check("panel open shifts the projection right of center", p.viewOffsetX === 100, `got ${p.viewOffsetX}`);
+  check("panel open shifts the projection right of center", p.viewOffsetX === 90, `got ${p.viewOffsetX}`);
   check(
     "fly lands the target on the node",
     Math.hypot(p.target.x - p.camPos.x, p.target.y - p.camPos.y) >= 0 && p.flying === false,
@@ -166,7 +166,7 @@ try {
     });
   check(
     "hero centers in the unobstructed strip",
-    Math.abs(hubPx.x - 600) < 2 && Math.abs(hubPx.y - (await stageCenterY())) < 2,
+    Math.abs(hubPx.x - 610) < 2 && Math.abs(hubPx.y - (await stageCenterY())) < 2,
     JSON.stringify(hubPx),
   );
   check(
@@ -261,7 +261,7 @@ try {
   await settle(page);
   p = await probe(page);
   check("selection cleared", p.selected === null);
-  check("view shift returns to the sidebar-only offset", p.viewOffsetX === -130, `got ${p.viewOffsetX}`);
+  check("view shift returns to the sidebar-only offset", p.viewOffsetX === -140, `got ${p.viewOffsetX}`);
 
   console.log("6b. idle scene renders 0 fps (on-demand rendering, sleep-at-idle sim)");
   // Only meaningful on the Threlte handle (the legacy scene free-ran its RAF).
@@ -329,7 +329,7 @@ try {
   const hubPx3 = await project(page, "hub");
   check(
     "deep-linked selection lands selected + centered",
-    p.selected === hubIdx && Math.abs(hubPx3.x - 600) < 2 && Math.abs(hubPx3.y - (await stageCenterY())) < 2,
+    p.selected === hubIdx && Math.abs(hubPx3.x - 610) < 2 && Math.abs(hubPx3.y - (await stageCenterY())) < 2,
     JSON.stringify({ selected: p.selected, px: hubPx3 }),
   );
 

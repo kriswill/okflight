@@ -178,6 +178,26 @@ describe("refocus transition", () => {
 });
 
 describe("arrows", () => {
+  test("only connectors to compact second hops are dimmed in either direction", () => {
+    const g = {
+      focusId: "f",
+      root: false,
+      in1: [{ id: "a", kind: "card" as const, twoWay: false }],
+      out1: [{ id: "b", kind: "card" as const, twoWay: false }],
+      in2: [{ id: "c", parent: "a", kind: "card" as const }],
+      out2: [{ id: "d", parent: "b", kind: "card" as const }],
+    };
+    for (const compactOuter of [false, true]) {
+      const m = createCardMotion();
+      m.setLayout(layoutCards(g, { compactOuter }));
+      expect(m.arrowStates()).toHaveLength(4);
+      for (const a of m.arrowStates()) {
+        const secondary = a.fromId === "c" || a.toId === "d";
+        close(a.opacity, compactOuter && secondary ? 0.425 : 0.85);
+      }
+    }
+  });
+
   test("arrowList mirrors tracked keys; exit arrows unmount at settle", () => {
     const m = createCardMotion({ reducedMotion: () => false });
     m.setLayout(layoutF());
@@ -217,6 +237,40 @@ describe("arrows", () => {
 describe("scroll", () => {
   for (const flow of ["h", "v"] as const) {
     for (const lane of ["in", "out"] as const) {
+      test(`${flow}/${lane}: fitting first hops recenter and stay still while second hops scroll`, () => {
+        const direct = Array.from({ length: 8 }, (_, i) => ({ id: `p${i}`, kind: "card" as const, twoWay: false }));
+        const linked = Array.from({ length: 45 }, (_, i) => ({ id: `c${i}`, parent: "p4", kind: "card" as const }));
+        const layout = layoutCards(
+          {
+            focusId: "f",
+            root: false,
+            in1: lane === "in" ? direct : [],
+            in2: lane === "in" ? linked : [],
+            out1: lane === "out" ? direct : [],
+            out2: lane === "out" ? linked : [],
+          },
+          { flow, compactOuter: true },
+        );
+        const m = createCardMotion();
+        m.setLayout(layout, flow);
+        const first = layout.byId.p0!;
+        const start = flow === "h" ? first.y : first.x;
+        const half = Math.abs(start) + (flow === "h" ? first.h : first.w) / 2;
+        m.setWindow(half - 5);
+        m.scrollBy(lane, 100);
+        expect(m.sample("p0")!.effBand).not.toBe(start);
+        m.setWindow(half);
+        for (const delta of [0, -1e6, 1e6]) {
+          const before = m.sample("c22")!.effBand;
+          m.scrollBy(lane, delta);
+          if (delta) expect(m.sample("c22")!.effBand).not.toBe(before);
+          for (const { id } of direct) {
+            const card = layout.byId[id]!;
+            close(m.sample(id)!.effBand, flow === "h" ? card.y : card.x);
+            close(m.sample(id)!.opacity, 1);
+          }
+        }
+      });
       test(`${flow}/${lane}: the shorter column stops while its linked column keeps scrolling`, () => {
         const direct = Array.from({ length: 17 }, (_, i) => ({ id: `p${i}`, kind: "card" as const, twoWay: false }));
         const linked = Array.from({ length: 45 }, (_, i) => ({
@@ -260,7 +314,7 @@ describe("scroll", () => {
           m.scrollBy(lane, -dir * 100);
           close(m.sample(outer.id)!.effBand, dir * (m.window.fadeStart + 100));
         }
-        m.setWindow(800);
+        m.setWindow(750); // even the 17-card horizontal column still overflows
         const last = column(1).sort((a, b) => axis(a) - axis(b))[0]!;
         const outerEnd = column(2).sort((a, b) => axis(a) - axis(b))[0]!;
         close(m.sample(last.id)!.effBand, -m.window.fadeStart);

@@ -630,10 +630,27 @@ describe("facet lenses", () => {
 });
 
 describe("panel width", () => {
-  test("default clamp: min(460, 85%) capped at 92%", () => {
+  test("compact readers keep the 460px or 85% default", () => {
     const s = createVizState(model());
     expect(s.panelPx(1000)).toBe(460);
     expect(s.panelPx(400)).toBe(340);
+  });
+
+  test("a wider reader uses spare canvas space without turning horizontal cards vertical", () => {
+    const s = createVizState(model());
+    s.selectConcept("b");
+    for (const [width, expected] of [
+      [1560, 460],
+      [1600, 500],
+      [1620, 520],
+      [1920, 520],
+    ] as const) {
+      s.resize(width, 900);
+      expect(s.rightInset).toBe(expected);
+      expect(s.cardFlow).toBe("h");
+    }
+    s.setPanelW(480);
+    expect(s.rightInset).toBe(480);
   });
 
   test("explicit width respected up to 92% of stage", () => {
@@ -807,16 +824,16 @@ test("workspace can maximize, restore, and swap narrow panels without changing f
   const s = createVizState(model());
   s.selectConcept("b");
   s.resize(1600, 900);
-  expect(s.leftInset).toBe(260);
-  expect(s.rightInset).toBe(460);
+  expect(s.leftInset).toBe(280);
+  expect(s.rightInset).toBe(500);
   s.maximize();
   expect(s.leftInset + s.rightInset).toBe(0);
   s.maximize();
-  expect(s.leftInset + s.rightInset).toBe(720);
+  expect(s.leftInset + s.rightInset).toBe(780);
   s.resize(980, 800);
   s.showReader(true);
   expect(s.sideOpen).toBe(false);
-  expect(s.layoutFlow).toBe("v");
+  expect(s.cardFlow).toBe("h");
   s.showExplorer(true);
   expect(s.panelOpen).toBe(false);
   s.resize(390, 800);
@@ -833,4 +850,14 @@ test("bundle search reaches beyond the isolated graph without changing depth", (
   s.openHit(s.searchHits[0]!);
   expect(s.selectedConcept?.id).toBe("c");
   expect(s.isolateDepth).toBe(1);
+});
+
+test("second-hop preference persists locally and ignores unknown stored values", () => {
+  localStorage.setItem("okfVizSecondHop", "invalid");
+  const s = createVizState(model());
+  expect(s.secondHop).toBe("auto");
+  for (const mode of ["compact", "labels", "auto"] as const) {
+    s.setSecondHop(mode);
+    expect(createVizState(model()).secondHop).toBe(mode);
+  }
 });

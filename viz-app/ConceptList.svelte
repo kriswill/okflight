@@ -71,15 +71,15 @@
     border-top: 1px solid var(--grid);
     padding-top: 10px;
     /* Each elbow ends 6px below its origin, at the center of the label. */
-    font-size: var(--text-sm);
-    line-height: calc(18 / 13);
-    --row-middle: calc(0.5lh + 5px);
+    font-size: var(--text-md);
+    line-height: calc(18 / 14);
+    --row-middle: calc(0.5lh + 7px);
     --indent: 14px;
   }
   #list a {
     display: block;
     position: relative;
-    padding: 5px 4px 5px 19px;
+    padding: 7px 4px 7px 19px;
     border-radius: 5px;
     color: var(--ink-2);
     text-decoration: none;
@@ -87,17 +87,17 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  #list a:hover {
-    background: var(--page);
+  #list a:hover:not(.selected) {
+    background: var(--row-hover);
     color: var(--ink-1);
   }
   #list a.selected {
-    background: var(--page);
+    background: color-mix(in srgb, var(--dot) var(--selection-tint), var(--surface-1));
     color: var(--ink-1);
     font-weight: 600;
   }
   #list a.selected .dot {
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ink-1) 40%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--dot) 70%, var(--ink-1));
   }
   .dot {
     position: absolute;
@@ -116,6 +116,7 @@
     padding-left: var(--indent);
   }
   .stem {
+    opacity: 0.5;
     position: absolute;
     top: calc(var(--row-middle) - 6px);
     left: calc(6px - var(--indent));

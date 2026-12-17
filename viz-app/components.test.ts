@@ -340,7 +340,7 @@ describe("ViewToggle", () => {
     const state = createVizState(model());
     mountC(ViewToggle, { viz: state });
     const rows = [...document.querySelectorAll("#viewtoggle .row")].map((r) => r.id);
-    expect(rows).toEqual(["", "flow", "hops"]);
+    expect(rows).toEqual(["", "flow", "hops", "second-hop"]);
     const segs = [...document.querySelectorAll("#viewtoggle #hops .seg")] as HTMLElement[];
     expect(segs.map((b) => b.textContent?.trim())).toEqual(["2-hop", "1-hop"]);
     const [twoHop, oneHop] = segs;
@@ -349,6 +349,7 @@ describe("ViewToggle", () => {
     flushSync();
     expect(state.isolateDepth).toBe(1);
     expect(oneHop!.classList.contains("active")).toBe(true);
+    expect(document.querySelector("#second-hop")).toBeNull();
     oneHop!.click(); // re-clicking the active hop is a no-op: no "off" in cards
     flushSync();
     expect(state.isolateDepth).toBe(1);

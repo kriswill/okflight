@@ -8,5 +8,5 @@ test("offset is half the inset imbalance", () => {
 });
 
 test("sidebar width single-sources the hand-synced literal", () => {
-  expect(SIDEBAR_W).toBe(260);
+  expect(SIDEBAR_W).toBe(280);
 });

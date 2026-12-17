@@ -50,8 +50,11 @@ const CURATED_THEMES: ThemeDef[] = [
     vars: {
       "color-scheme": "light",
       "--surface-1": "#f6f6f7",
+      "--shelf": "#f6f6f7",
       "--page": "#ffffff",
       "--canvas": "#ffffff",
+      "--selection-tint": "14%",
+      "--row-hover": "#e8e9ed",
       "--ink-1": "#121316",
       "--ink-2": "#51545b",
       "--ink-muted": "#686b72",
@@ -82,8 +85,11 @@ const CURATED_THEMES: ThemeDef[] = [
     vars: {
       "color-scheme": "dark",
       "--surface-1": "#141518",
+      "--shelf": "#0c0d10",
       "--page": "#0f1013",
       "--canvas": "#050608",
+      "--selection-tint": "20%",
+      "--row-hover": "#20232a",
       "--ink-1": "#e6e7e9",
       "--ink-2": "#c2c5cc",
       "--ink-muted": "#8b8e94",

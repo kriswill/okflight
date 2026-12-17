@@ -42,6 +42,43 @@ function workspace(files: Record<string, string>, index = "---\nokf_version: '0.
 }
 
 describe("okf validate (OKF v0.2)", () => {
+  test("repository links can name dotfiles in Markdown and frontmatter", () => {
+    const root = workspace({
+      "notes/a.md": [
+        "---",
+        "type: Note",
+        "title: Config",
+        "description: Configuration files",
+        "generated: { by: human:k, at: 2026-12-01T00:00:00Z }",
+        "resource: ../../.editorconfig",
+        "sources: [{ id: ci, resource: ../../.github/ci.yml }]",
+        "---",
+        "[Settings](../../home/.config/settings.json) and CI[^ci].",
+        "",
+        "[^ci]: CI",
+      ].join("\n"),
+    });
+    for (const file of [".editorconfig", ".github/ci.yml", "home/.config/settings.json"]) {
+      mkdirSync(join(root, file, ".."), { recursive: true });
+      writeFileSync(join(root, file), "");
+    }
+    const r = run(root, "--strict");
+    expect(r.errors).toEqual([]);
+    expect(r.warnings).toEqual([]);
+    expect(r.code).toBe(0);
+    expect(run(root, "--spec").warnings.join("\n")).toContain("leaves the bundle");
+  });
+
+  test("missing repository dotfiles warn, but paths outside the repository still fail", () => {
+    const root = workspace({
+      "a.md":
+        "---\ntype: Note\ntitle: t\ndescription: d\n---\n[missing](../.config/missing) [outside](../../.config/file)\n",
+    });
+    const r = run(root);
+    expect(r.warnings.join("\n")).toContain("dangling repo link '../.config/missing'");
+    expect(r.errors.join("\n")).toContain("'../../.config/file' escapes the repository");
+  });
+
   test("the spec's own examples validate with no errors", () => {
     const r = run(SPEC_FIXTURE);
     expect(r.errors).toEqual([]);

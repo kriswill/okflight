@@ -745,6 +745,11 @@ try {
       check(`Shift+Tab returns to Close at ${width}px`, !!(await page.$(".overlay .close:focus")));
       await page.focus(".preferences .about");
       check(`Settings is inert while About is open at ${width}px`, !!(await page.$(".overlay .close:focus")));
+      await page.keyboard.press("Enter");
+      await page.waitForSelector(".preferences .about:focus", { timeout: 4000 });
+      check(`Close returns to Settings at ${width}px`, !(await page.$(".overlay")));
+      await page.keyboard.press("Enter");
+      await page.waitForSelector(".overlay .close:focus", { timeout: 4000 });
       await page.click(".overlay [role=tab]:last-child");
       await page.click(".overlay details.lic:last-child summary");
       check(
@@ -803,6 +808,31 @@ try {
         `Back from Search Enter restores the input and deep scroll at ${width}px`,
         !!(await page.$("#q:focus")) && Math.abs((await scrollTop()) - scrolled) < 1,
       );
+      await page.$eval(hit, (el) => {
+        el.scrollIntoView({ block: "end" });
+        (el as HTMLElement).focus({ preventScroll: true });
+      });
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
+      const oldTop = await page.$eval(hit, (el) => el.getBoundingClientRect().top);
+      await page.keyboard.press("Enter");
+      await page.waitForSelector("#panel", { visible: true, timeout: 4000 });
+      await page.setViewport({ width, height: 400 });
+      await page.click("#panel .close");
+      check(
+        `Back reveals the focused hit after a height change at ${width}px`,
+        await page.$eval(
+          hit,
+          (el, previous) => {
+            const list = el.closest(".scroll")!.getBoundingClientRect();
+            const row = el.getBoundingClientRect();
+            return (
+              previous > list.bottom && document.activeElement === el && row.top < list.bottom && row.bottom > list.top
+            );
+          },
+          oldTop,
+        ),
+      );
+      await page.setViewport({ width, height: 800 });
       await page.click("#cards-tab");
       check(
         `phone layout controls are directly available at ${width}px`,

@@ -25,6 +25,14 @@
             );
       saved.focusKey = "";
       (target ?? document.getElementById("q"))?.focus({ preventScroll: true });
+      // The saved offset may no longer reveal the hit after a viewport change.
+      if (target) {
+        const row = target.getBoundingClientRect();
+        const viewport = scroller.getBoundingClientRect();
+        if (viewport.height && (row.bottom <= viewport.top || row.top >= viewport.bottom)) {
+          target.scrollIntoView({ block: "nearest" });
+        }
+      }
     }
   });
 </script>

@@ -941,7 +941,10 @@ describe("AboutModal", () => {
     (document.querySelector(".modal") as HTMLElement).click();
     expect(closed).toBe(0);
     (document.querySelector(".close") as HTMLElement).click();
-    (document.querySelector(".overlay") as HTMLElement).click();
+    expect(closed).toBe(1);
+    const dialog = document.querySelector<HTMLDialogElement>(".overlay")!;
+    dialog.showModal();
+    dialog.click();
     expect(closed).toBe(2);
   });
 });

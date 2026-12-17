@@ -7,6 +7,7 @@
   // its directional card layout; no focus -> the synthetic root card from
   // the bundle's index.md; neither -> the prompt.
   import { Canvas } from "@threlte/core";
+  import { onMount } from "svelte";
   import * as THREE from "three";
   import { bundleCardGraph, cardGraph, layoutCards, rootCardGraph, type CardLayout } from "../cards/cardLayout";
   import type { VizState } from "../state.svelte";
@@ -18,6 +19,16 @@
     onFirstFrame?: () => void;
   }
   const { viz, onSceneReady, onFirstFrame }: Props = $props();
+
+  // Give the sidebar and deep-linked detail panel a paint before WebGL
+  // context creation and shader compilation occupy the main thread.
+  let ready = $state(false);
+  onMount(() => {
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => (ready = true));
+    });
+    return () => cancelAnimationFrame(frame);
+  });
 
   const layout: CardLayout | null = $derived.by(() => {
     if (viz.viewMode !== "cards") return null;
@@ -39,16 +50,21 @@
        backbuffer on every view toggle (a visible hitch on retina). 1.5 is
        the graph's tuned bloom fill budget; card text stays crisp because
        the face textures supersample at their own min(dpr, 2). -->
-  <Canvas
-    renderMode="on-demand"
-    toneMapping={THREE.NoToneMapping}
-    shadows={false}
-    dpr={[1, 1.5]}
-    createRenderer={(canvas) =>
-      new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" })}
-  >
-    <GlRoot {viz} {layout} {onSceneReady} {onFirstFrame} />
-  </Canvas>
+  {#if ready}
+    <Canvas
+      renderMode="on-demand"
+      toneMapping={THREE.NoToneMapping}
+      shadows={false}
+      dpr={[1, 1.5]}
+      createRenderer={(canvas) =>
+        new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" })}
+    >
+      <!-- Threlte mounts children inside the canvas. Keep a stable child:
+         changing direct canvas children is expensive in Chromium, even
+         for Svelte's invisible scene anchors. -->
+      <div hidden><GlRoot {viz} {layout} {onSceneReady} {onFirstFrame} /></div>
+    </Canvas>
+  {/if}
 </div>
 {#if viz.viewMode === "cards" && !layout}
   <div class="empty"><p>Select a concept to see its connections.</p></div>

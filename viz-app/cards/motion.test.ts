@@ -447,6 +447,18 @@ describe("viewport window & overflow", () => {
 });
 
 describe("view tween", () => {
+  test("camera-only frames reuse arrow samples; scrolling replaces them", () => {
+    const m = createCardMotion({ reducedMotion: () => false });
+    m.setLayout(wideLayout());
+    m.setViewTargets(1, 0, 0);
+    const initial = m.arrowStates();
+    m.setViewTargets(0.5, 10, 20);
+    m.step(16);
+    expect(m.arrowStates()).toBe(initial);
+    m.scrollBy("in", 100);
+    expect(m.arrowStates()).not.toBe(initial);
+  });
+
   test("first targets seed instantly; later ones ease exponentially and snap", () => {
     const m = createCardMotion({ reducedMotion: () => false });
     m.setLayout(layoutF());

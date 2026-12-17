@@ -69,6 +69,7 @@
   // Edge lines (positions fixed; colors rewritten on state changes).
   // Fat lines (LineSegments2): WebGL ignores linewidth on basic line
   // materials, so screen-space width needs the addon material.
+  const edgeColors = new Float32Array(edges.length * 6);
   const lineGeo = new LineSegmentsGeometry();
   {
     const pos = new Float32Array(edges.length * 6);
@@ -76,7 +77,7 @@
       pos.set([fnodes[a]!.x, fnodes[a]!.y, fnodes[a]!.z, fnodes[b]!.x, fnodes[b]!.y, fnodes[b]!.z], i * 6);
     });
     lineGeo.setPositions(pos);
-    lineGeo.setColors(new Float32Array(edges.length * 6));
+    lineGeo.setColors(edgeColors);
   }
   const lineMat = new LineMaterial({
     vertexColors: true,
@@ -89,8 +90,7 @@
   lineMat.toneMapped = false;
   const lines = new LineSegments2(lineGeo, lineMat);
 
-  // Label sprites, built once; the eager texture effect below owns the maps
-  // (and their disposal), so a theme flip re-inks every label.
+  // Sprites are stable, but only visible labels need canvas textures.
   const labelGroup = new THREE.Group();
   const labels = fnodes.map((n) => {
     const sp = new THREE.Sprite(
@@ -154,10 +154,11 @@
   let darkBg = true;
   let selected: number | null = null;
   let hoverIdx: number | null = null;
-  let dimmed: (i: number) => boolean = () => false;
+  const hidden = new Uint8Array(nodes.length);
+  const dimmed = (i: number) => hidden[i] === 1;
   // svelte-ignore state_referenced_locally -- seed value; the theme effect below re-reads
   let theme = viz.theme();
-  let baseColors: string[] = [];
+  let baseColors: THREE.Color[] = [];
   let shiftPx = 0;
   // $state: the selection effect defers a deep-linked fly until the initial
   // fit has run — a hash selection applies before mount, and a fly captured
@@ -173,6 +174,12 @@
         hover: hoverIdx,
         isNeighbor: selected !== null && adj[selected]!.has(i),
       });
+      if (!sp.visible || sp.material.map) return;
+      const { tex, aspect } = makeLabelTexture(nodes[i]!.title, theme.labelInk, theme.labelStroke);
+      sp.material.map = tex;
+      sp.material.needsUpdate = true;
+      sp.userData.base = { w: 7.5 * aspect, h: 7.5 };
+      sp.scale.set(7.5 * aspect, 7.5, 1);
     });
   };
 
@@ -180,24 +187,24 @@
     const c = new THREE.Color();
     const ctx = { darkBg, bg: new THREE.Color(theme.bg) };
     nodes.forEach((_, i) => {
-      paintNodeColor(c.set(baseColors[i]!), selRel(i, selected, adj), dimmed(i), ctx);
+      paintNodeColor(c.copy(baseColors[i]!), selRel(i, selected, adj), dimmed(i), ctx);
       mesh.setColorAt(i, c);
     });
     mesh.instanceColor!.needsUpdate = true;
 
-    const edgeColors = new Float32Array(edges.length * 6);
     const ca = new THREE.Color(),
       cb = new THREE.Color();
     const hasSelection = selected !== null;
     edges.forEach(([a, b], i) => {
       const active = hasSelection ? a === selected || b === selected : true;
       const dim = dimmed(a) || dimmed(b) || !active;
-      ca.set(baseColors[a]!);
-      cb.set(baseColors[b]!);
+      ca.copy(baseColors[a]!);
+      cb.copy(baseColors[b]!);
       paintEdgeColors(ca, cb, { dim, active, hasSelection }, ctx);
-      edgeColors.set([ca.r, ca.g, ca.b, cb.r, cb.g, cb.b], i * 6);
+      ca.toArray(edgeColors, i * 6);
+      cb.toArray(edgeColors, i * 6 + 3);
     });
-    lineGeo.setColors(edgeColors);
+    lineGeo.getAttribute("instanceColorStart").needsUpdate = true;
     updateLabelVisibility();
   };
 
@@ -258,17 +265,6 @@
   });
 
   $effect(() => {
-    void viz.query;
-    void viz.hidden.size;
-    void viz.isolateDepth;
-    void viz.sel;
-    void viz.facetSel;
-    dimmed = (i) => !viz.visible(nodes[i]!);
-    untrack(repaint);
-    invalidate();
-  });
-
-  $effect(() => {
     void viz.selSeq;
     const i = viz.sceneSelectedIndex;
     const fly = viz.fly;
@@ -278,8 +274,6 @@
     const ready = fitted;
     selected = i;
     untrack(() => {
-      applyEmphasis();
-      repaint();
       if (i !== null && fly && ready) {
         const { toPos, toTarget } = flyTarget(fnodes, adj, i, cam.position, controls.target, cam.fov, cam.aspect);
         gmotion.flyTo(cam.position, controls.target, toPos, toTarget);
@@ -292,7 +286,7 @@
   $effect(() => {
     void viz.dark;
     void viz.paletteVersion;
-    baseColors = nodes.map((n) => viz.colorOf(n.type));
+    baseColors = nodes.map((n) => new THREE.Color(viz.colorOf(n.type)));
     theme = viz.theme();
     untrack(() => {
       darkBg = isDarkBg(new THREE.Color(theme.bg));
@@ -300,34 +294,29 @@
       lineMat.blending = darkBg ? THREE.AdditiveBlending : THREE.NormalBlending;
       lineMat.opacity = darkBg ? 0.7 : 1;
       lineMat.needsUpdate = true;
-      repaint();
     });
-    invalidate();
+    // Cached labels retain their ink until the palette changes or teardown.
+    return () => {
+      for (const sp of labels) {
+        sp.material.map?.dispose();
+        sp.material.map = null;
+      }
+    };
   });
 
-  // Label textures: ONE eager effect owns every canvas texture. All inputs
-  // are read before any work and the cleanup disposes what it made — the
-  // Card.svelte rule; an intermediate $derived misses later invalidations.
+  // One visibility lookup per node, not per edge endpoint. Reading the
+  // filters here also catches changes made while the graph was offscreen.
   $effect(() => {
+    if (!inGraph()) return;
     void viz.dark;
     void viz.paletteVersion;
-    const { labelInk, labelStroke } = viz.theme();
-    const made = nodes.map((n) => makeLabelTexture(n.title, labelInk, labelStroke));
-    labels.forEach((sp, i) => {
-      const { tex, aspect } = made[i]!;
-      sp.material.map = tex;
-      sp.material.needsUpdate = true;
-      const h = 7.5;
-      sp.userData.base = { w: h * aspect, h };
-    });
+    void viz.sceneSelectedIndex;
+    nodes.forEach((n, i) => (hidden[i] = viz.visible(n) ? 0 : 1));
     untrack(() => {
+      repaint();
       applyEmphasis();
-      updateLabelVisibility();
     });
     invalidate();
-    return () => {
-      for (const m of made) m.tex.dispose();
-    };
   });
 
   // Sizing + view shift: Threlte owns renderer.setSize; the composer, the
@@ -445,6 +434,12 @@
       },
       get bloomIntensity() {
         return bloom.intensity;
+      },
+      get visibleLabelTextures() {
+        return labels.map((sp) => (sp.visible ? (sp.material.map?.uuid ?? null) : null));
+      },
+      get labelTextureCount() {
+        return labels.filter((s) => s.material.map).length;
       },
       get visibleLabelCount() {
         return labels.filter((s) => s.visible).length;

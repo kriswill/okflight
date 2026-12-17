@@ -215,6 +215,81 @@ describe("arrows", () => {
 });
 
 describe("scroll", () => {
+  for (const flow of ["h", "v"] as const) {
+    for (const lane of ["in", "out"] as const) {
+      test(`${flow}/${lane}: the shorter column stops while its linked column keeps scrolling`, () => {
+        const direct = Array.from({ length: 17 }, (_, i) => ({ id: `p${i}`, kind: "card" as const, twoWay: false }));
+        const linked = Array.from({ length: 45 }, (_, i) => ({
+          id: `c${i}`,
+          parent: lane === "in" ? "p8" : "other-p8",
+          kind: "card" as const,
+        }));
+        const layout = layoutCards(
+          {
+            focusId: "f",
+            root: false,
+            in1: direct,
+            out1: direct.map((c) => ({ ...c, id: `other-${c.id}` })),
+            in2: lane === "in" ? linked : [],
+            out2: lane === "out" ? linked : [],
+          },
+          { flow },
+        );
+        const m = createCardMotion({ reducedMotion: () => false });
+        m.setLayout(layout, flow);
+        m.setWindow(500);
+        const column = (ring: number) => layout.cards.filter((c) => c.lane === lane && c.ring === ring);
+        const axis = (c: (typeof layout.cards)[number]) => (flow === "h" ? c.y : c.x);
+        const other = layout.cards.find((c) => c.ring === 1 && c.lane !== lane)!;
+        for (const dir of [1, -1]) {
+          m.scrollBy(lane, -m.scroll[lane]);
+          const end = (ring: number) => column(ring).sort((a, b) => dir * (axis(b) - axis(a)))[0]!;
+          const inner = end(1),
+            outer = end(2);
+          m.scrollBy(lane, dir * (Math.abs(axis(inner)) - m.window.fadeStart));
+          const stop = m.sample(inner.id)!.effBand;
+          const before = m.sample(outer.id)!.effBand;
+          m.scrollBy(lane, dir * 100);
+          close(m.sample(inner.id)!.effBand, stop);
+          close(m.sample(outer.id)!.effBand, before - dir * 100);
+          m.scrollBy(lane, dir * 1e6);
+          close(m.sample(inner.id)!.effBand, dir * m.window.fadeStart);
+          close(m.sample(outer.id)!.effBand, dir * m.window.fadeStart);
+          close(m.sample(other.id)!.effBand, axis(other));
+          expect(m.overflow.some((c) => c.lane === lane && c.dir === dir)).toBe(false);
+          m.scrollBy(lane, -dir * 100);
+          close(m.sample(outer.id)!.effBand, dir * (m.window.fadeStart + 100));
+        }
+        m.setWindow(800);
+        const last = column(1).sort((a, b) => axis(a) - axis(b))[0]!;
+        const pose = m.pose(last.id)!;
+        m.setLayout(layoutF(), flow);
+        close(m.pose(last.id)!.distanceTo(pose), 0, 1e-6);
+      });
+    }
+  }
+  test("a centered outer ring that fits stays visible while the inner ring scrolls", () => {
+    const layout = layoutCards(
+      {
+        focusId: "f",
+        root: false,
+        in1: [],
+        in2: [],
+        out1: Array.from({ length: 21 }, (_, i) => ({ id: `p${i}`, kind: "card", twoWay: false })),
+        out2: [{ id: "kid", parent: "p10", kind: "card" }],
+      },
+      { flow: "h" },
+    );
+    const m = createCardMotion();
+    m.setLayout(layout, "h");
+    for (const delta of [-1e6, 1e6]) {
+      m.scrollBy("out", delta);
+      close(m.sample("kid")!.effBand, 0);
+      close(m.sample("kid")!.opacity, 1);
+      expect(Math.sign(m.sample("p10")!.effBand)).toBe(-Math.sign(delta));
+    }
+  });
+
   const start = () => {
     const m = createCardMotion({ reducedMotion: () => false });
     m.setLayout(wideLayout());
@@ -302,11 +377,12 @@ describe("scroll", () => {
     expect(m.sample("f")!.effBand).toBe(0);
   });
 
-  test("ring-2 children track their parent through the scroll", () => {
+  test("ring-2 children track their parent while both rings can advance", () => {
     const m = start();
     const parentBefore = m.sample("n00")!.pos.clone();
     const kidBefore = m.sample("gp")!.pos.clone();
-    m.scrollBy("in", 240);
+    // gp starts at the negative end; scroll toward it.
+    m.scrollBy("in", -240);
     const parentDelta = m.sample("n00")!.pos.clone().sub(parentBefore);
     const kidDelta = m.sample("gp")!.pos.clone().sub(kidBefore);
     expect(parentDelta.length()).toBeGreaterThan(100);

@@ -1,7 +1,6 @@
 // The single source of per-frame truth for the animated card view. Cards
 // live at FLAT layout coordinates (tweened by transitions), get a per-band
-// SCROLL offset (the in-side and out-side scroll independently; ring-2
-// clusters sit at parent-anchored coordinates so they track automatically),
+// SCROLL offset (independent sides, with separate stops for each ring),
 // and are mapped through the cylinder scaffolding with a scroll-window fade.
 // All stepped with explicit dt so behavior is deterministic under bun test.
 // Svelte reactivity is used ONLY for structure (renderList/arrowList) and
@@ -47,6 +46,7 @@ export interface CardSample {
   /** Flat layout coordinates (scroll NOT included). */
   flatX: number;
   flatY: number;
+  ring: CardPlacement["ring"];
   lane: CardPlacement["lane"];
   lift: number;
   /** Track opacity before the scroll-window fade. */
@@ -122,7 +122,12 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
   let arrowTracks: ArrowTrack[] = [];
   let arrows: ArrowState[] = [];
   const scroll: Record<ScrollSide, number> = { in: 0, out: 0 };
-  const limits: Record<ScrollSide, number> = { in: 0, out: 0 };
+  // One cursor per side, but each ring stops at its own first and last card.
+  // Ring 2 is parent-anchored, so its two ends need not be symmetric.
+  const range = () => ({ min: 0, max: 0 });
+  const sideRanges = () => ({ cursor: range(), 1: range(), 2: range() });
+  const limits = { in: sideRanges(), out: sideRanges() };
+  const clamp = (value: number, bounds: ReturnType<typeof range>) => Math.max(bounds.min, Math.min(bounds.max, value));
   // Visible-window fade ramp along the band axis. Defaults to the reference
   // window; setWindow derives it from the live viewport so the focus card
   // keeps its scale and cards vanish BEFORE the screen edge, however long
@@ -143,7 +148,7 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
   /** Map a sample's flat coords through scroll + cylinder + window fade. */
   const reproject = (s: CardSample) => {
     const band = bandOf(s.flatX, s.flatY);
-    const sc = s.lane === "in" || s.lane === "out" ? scroll[s.lane] : 0;
+    const sc = s.lane === "focus" || s.ring === 0 ? 0 : clamp(scroll[s.lane], limits[s.lane][s.ring]);
     const eff = band - sc;
     const p = cylPose(eff, crossOf(s.flatX, s.flatY), s.lift, flow);
     s.pos = p.pos;
@@ -156,13 +161,22 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
     for (const s of samples.values()) reproject(s);
   };
 
-  /** Scroll room per side: zero when the band fits the window, else enough
-   *  to bring the farthest card fully inside it. */
+  // The cursor spans both ranges so wheel, drag and chips
+  // keep advancing until the last linked column runs out of content.
   const computeLimits = (layout: CardLayout) => {
     for (const side of ["in", "out"] as const) {
-      let maxAbs = 0;
-      for (const c of layout.cards) if (c.lane === side) maxAbs = Math.max(maxAbs, Math.abs(bandOf(c.x, c.y)));
-      limits[side] = Math.max(0, maxAbs - fadeStart);
+      const bands = sideRanges();
+      for (const c of layout.cards) {
+        if (c.lane !== side || c.ring === 0) continue;
+        const bounds = bands[c.ring];
+        const band = bandOf(c.x, c.y);
+        bounds.min = Math.min(bounds.min, band + fadeStart);
+        bounds.max = Math.max(bounds.max, band - fadeStart);
+      }
+      bands.cursor.min = Math.min(bands[1].min, bands[2].min);
+      bands.cursor.max = Math.max(bands[1].max, bands[2].max);
+      limits[side] = bands;
+      scroll[side] = clamp(scroll[side], bands.cursor);
     }
   };
 
@@ -179,6 +193,7 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
     const s: CardSample = {
       flatX: p.x,
       flatY: p.y,
+      ring: p.ring,
       lane: p.lane,
       lift: p.z,
       baseOpacity: 1,
@@ -200,11 +215,10 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
    *  every transition (position-continuous; scroll then resets to zero). */
   const snapshot = (): FlatSnapshot => ({
     cards: [...samples.entries()].map(([id, s]) => {
-      const sc = s.lane === "in" || s.lane === "out" ? scroll[s.lane] : 0;
       return {
         id,
-        x: flow === "v" ? s.flatX - sc : s.flatX,
-        y: flow === "v" ? s.flatY : s.flatY - sc,
+        x: flow === "v" ? s.effBand : s.flatX,
+        y: flow === "v" ? s.flatY : s.effBand,
         // The track carries the PRE-fade opacity: reproject re-applies the
         // window fade every sample, so baking the display opacity would
         // square the fade on the transition's first frame.
@@ -461,7 +475,8 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
       return { ...scroll };
     },
     scrollLimit(side: ScrollSide) {
-      return limits[side];
+      const { min, max } = limits[side].cursor;
+      return Math.max(-min, max);
     },
     get rootFocus() {
       return flat?.rootFocus ?? false;
@@ -473,6 +488,8 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
     setLayout(next: CardLayout | null, flowArg: CardFlow = "v") {
       if (!next) {
         flat = null;
+        limits.in = sideRanges();
+        limits.out = sideRanges();
         spec = null;
         samples.clear();
         arrowTracks = [];
@@ -532,7 +549,10 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
         const p = next.byId[track.id];
         const s = samples.get(track.id);
         if (!s) samples.set(track.id, sampleOf(p!));
-        else if (p) s.lane = p.lane;
+        else if (p) {
+          s.lane = p.lane;
+          s.ring = p.ring;
+        }
       }
       retargetArrows(prevFlat, next);
       flat = next;
@@ -554,11 +574,9 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
       updateSettled();
     },
 
-    /** Scroll one band by a world-unit delta, clamped to its limit. Ring-2
-     *  clusters share their parent band's lane, so they track for free. */
+    /** Advance both rings together until each hits its own limit. */
     scrollBy(side: ScrollSide, delta: number) {
-      const L = limits[side];
-      const next = Math.min(L, Math.max(-L, scroll[side] + delta));
+      const next = clamp(scroll[side] + delta, limits[side].cursor);
       if (next === scroll[side]) return;
       scroll[side] = next;
       reprojectAll();
@@ -576,8 +594,6 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
       fadeStart = Math.max(end - (FADE_END - FADE_START), end / 2);
       if (!flat) return;
       computeLimits(flat);
-      scroll.in = Math.min(limits.in, Math.max(-limits.in, scroll.in));
-      scroll.out = Math.min(limits.out, Math.max(-limits.out, scroll.out));
       reprojectAll();
       computeArrows(spec ? easeOutCubic(Math.min(1, t)) : 1);
       if (!spec) computeOverflow();

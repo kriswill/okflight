@@ -262,8 +262,12 @@ describe("scroll", () => {
         }
         m.setWindow(800);
         const last = column(1).sort((a, b) => axis(a) - axis(b))[0]!;
+        const outerEnd = column(2).sort((a, b) => axis(a) - axis(b))[0]!;
+        close(m.sample(last.id)!.effBand, -m.window.fadeStart);
+        close(m.sample(outerEnd.id)!.effBand, -m.window.fadeStart);
+        close(m.scroll[lane], axis(outerEnd) + m.window.fadeStart);
         const pose = m.pose(last.id)!;
-        m.setLayout(layoutF(), flow);
+        m.setLayout(layoutCards(cardGraph(model, "f", 1, all)!, { flow }), flow);
         close(m.pose(last.id)!.distanceTo(pose), 0, 1e-6);
       });
     }

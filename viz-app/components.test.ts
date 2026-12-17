@@ -15,6 +15,7 @@ import Sidebar from "./Sidebar.svelte";
 import { createVizState } from "./state.svelte";
 import { cfg, node } from "./test-helpers";
 import Tooltip from "./Tooltip.svelte";
+import WorkspaceBar from "./WorkspaceBar.svelte";
 import ViewToggle from "./ViewToggle.svelte";
 
 const model = () =>
@@ -233,7 +234,7 @@ describe("ConceptList", () => {
     mountC(ConceptList, { viz: state });
     expect([...document.querySelectorAll("#list a")].map((a) => a.textContent)).toEqual(["Alpha", "Beta"]);
     expect(document.querySelectorAll("#list a .dot")).toHaveLength(2); // type color dot per entry
-    state.query = "beta";
+    state.query = "pattern";
     flushSync();
     expect([...document.querySelectorAll("#list a")].map((a) => a.textContent)).toEqual(["Beta"]);
     (document.querySelector("#list a") as HTMLElement).click();
@@ -246,7 +247,7 @@ describe("ConceptList", () => {
     mountC(ConceptList, { viz: state });
     expect(document.querySelector(".hidden-note")).toBeNull();
     state.toggleType("Pattern");
-    state.query = "beta";
+    state.query = "pattern";
     flushSync();
     expect(document.querySelectorAll("#list a")).toHaveLength(0);
     const note = document.querySelector(".hidden-note") as HTMLElement;
@@ -356,10 +357,10 @@ describe("ViewToggle", () => {
     expect(state.isolateDepth).toBe(2);
   });
 
-  test("Sidebar hosts the toggle", () => {
+  test("Workspace toolbar hosts the toggle", () => {
     const state = createVizState(model());
-    mountC(Sidebar, { viz: state });
-    expect(document.querySelector("#side #viewtoggle")).not.toBeNull();
+    mountC(WorkspaceBar, { viz: state });
+    expect(document.querySelector("#workspace #viewtoggle")).not.toBeNull();
   });
 });
 
@@ -1088,4 +1089,45 @@ describe("DetailPanel — OKF v0.2 families", () => {
     state.setFacet("trust", "human-reviewed");
     expect(state.visibleSorted.map((n) => n.id)).toEqual(["computations/revenue"]);
   });
+});
+
+test("title results precede Markdown references and files; reset retains search", () => {
+  const viz = createVizState(model());
+  viz.query = "beta";
+  mountC(Sidebar, { viz });
+  expect([...document.querySelectorAll("#results strong")].map((e) => e.textContent)).toEqual([
+    "Beta",
+    "Alpha",
+    "notes.md",
+  ]);
+  viz.toggleType("Pattern");
+  flushSync();
+  expect(document.querySelector("#results strong")?.textContent).toBe("Alpha");
+  document.querySelector<HTMLButtonElement>(".reset")!.click();
+  flushSync();
+  expect(viz.query).toBe("beta");
+  expect(viz.searchHits.length).toBe(3);
+});
+
+test("reader folds metadata, omits only repeated introductions and keeps bodyless details visible", () => {
+  const viz = createVizState(
+    buildModel({
+      nodes: [
+        node("a", "Package", "A", { body: "One\nline.\n\nMore.", fm: { description: "One line.", tags: ["sample"] } }),
+        node("b", "Package", "B", { fm: { description: "Only description." } }),
+      ],
+      edges: [],
+    }),
+  );
+  viz.selectConcept("a");
+  mountC(DetailPanel, { viz, stageEl: null });
+  const details = () => document.querySelector<HTMLDetailsElement>("#panel details.metadata")!;
+  expect(details().open).toBe(false);
+  expect(details().textContent).not.toContain("description");
+  expect(details().textContent).toContain("sample");
+  expect(document.querySelector("#body-md")!.textContent).toContain("More.");
+  viz.selectConcept("b");
+  flushSync();
+  expect(details().open).toBe(true);
+  expect(details().textContent).toContain("Only description.");
 });

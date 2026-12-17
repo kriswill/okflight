@@ -1,0 +1,36 @@
+import { expect, test } from "bun:test";
+import { buildModel } from "./data";
+import { node } from "./test-helpers";
+import { buildSearch } from "./search";
+const find = buildSearch(
+  buildModel({
+    nodes: [
+      node("a", "Note", "Alpha", {
+        body: "Find my hidden needle in the haystack.",
+        fm: { tags: ["Crimson"], sources: [{ title: "Snowcap" }] },
+      }),
+      node("b", "Note", "Needle"),
+    ],
+    edges: [],
+    root: { title: "KB", body: "Library root", desc: "", links: [] },
+    bundles: { notes: { title: "Notes", body: "Catalogue", desc: "", links: [] } },
+    files: {
+      "src/lib.ts": { html: "<span>some &amp; code</span>", size: 40, lines: 1, date: "", lang: "ts", refs: [] },
+    },
+  }),
+);
+test("search ranks exact titles over body text and shows a matching excerpt", () => {
+  expect(find("NEEDLE").map((h) => h.id)).toEqual(["b", "a"]);
+  expect(find("needle")[1]!.excerpt).toContain("hidden needle");
+});
+test("terms can span tags, metadata, and text", () => {
+  expect(find("crimson snowcap haystack").map((h) => h.id)).toEqual(["a"]);
+  expect(find("snowcap absent")).toEqual([]);
+  expect(find("  ")).toEqual([]);
+});
+test("indices and embedded files are searchable without matching highlighting markup", () => {
+  expect(find("library")[0]!.id).toBe("");
+  expect(find("catalogue")[0]!.id).toBe("notes");
+  expect(find("some & code")[0]!.id).toBe("src/lib.ts");
+  expect(find("span")).toEqual([]);
+});

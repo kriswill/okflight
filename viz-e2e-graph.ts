@@ -158,11 +158,15 @@ try {
     Math.hypot(p.target.x - p.camPos.x, p.target.y - p.camPos.y) >= 0 && p.flying === false,
   );
   const hubPx = await project(page, "hub");
-  // Viewport 1400, sidebar 260, open panel 460 -> clear-strip center at
-  // ((1400 + 260 - 460) / 2, 900 / 2). Same 600 the cards view converges on.
+  // The toolbar occupies the top of the viewport, outside the stage.
+  const stageCenterY = () =>
+    page.$eval("#stage", (el) => {
+      const bounds = el.getBoundingClientRect();
+      return bounds.top + bounds.height / 2;
+    });
   check(
     "hero centers in the unobstructed strip",
-    Math.abs(hubPx.x - 600) < 2 && Math.abs(hubPx.y - 450) < 2,
+    Math.abs(hubPx.x - 600) < 2 && Math.abs(hubPx.y - (await stageCenterY())) < 2,
     JSON.stringify(hubPx),
   );
   check(
@@ -325,10 +329,37 @@ try {
   const hubPx3 = await project(page, "hub");
   check(
     "deep-linked selection lands selected + centered",
-    p.selected === hubIdx && Math.abs(hubPx3.x - 600) < 2 && Math.abs(hubPx3.y - 450) < 2,
+    p.selected === hubIdx && Math.abs(hubPx3.x - 600) < 2 && Math.abs(hubPx3.y - (await stageCenterY())) < 2,
     JSON.stringify({ selected: p.selected, px: hubPx3 }),
   );
 
+  await page.click("#maximize");
+  // Threlte resizes the canvas asynchronously after the toolbar disappears.
+  await page.waitForFunction(
+    () => {
+      const bounds = document.querySelector("#gl-host canvas")!.getBoundingClientRect();
+      return bounds.width === innerWidth && bounds.height === innerHeight;
+    },
+    { timeout: 5000 },
+  );
+  check(
+    "maximized graph fills the viewport",
+    await page.evaluate(() => {
+      const bounds = document.querySelector("#gl-host canvas")!.getBoundingClientRect();
+      return (
+        !document.querySelector("#side") &&
+        !document.querySelector("#panel")!.getClientRects().length &&
+        bounds.width === innerWidth &&
+        bounds.height === innerHeight
+      );
+    }),
+  );
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("#panel", { visible: true, timeout: 5000 });
+  check(
+    "Escape restores the explorer and selection",
+    !!(await page.$("#side")) && (await page.$eval("#reader", (el) => el.getAttribute("aria-expanded"))) === "true",
+  );
   check("no page errors", pageErrors.length === 0, pageErrors.join("; "));
 } finally {
   await browser.close();

@@ -3,7 +3,6 @@
   import AboutBadge from "./AboutBadge.svelte";
   import DetailPanel from "./DetailPanel.svelte";
   import type { VizState } from "./state.svelte";
-  import { SIDEBAR_W } from "./gl/viewShift";
   import ThemeToggle from "./ThemeToggle.svelte";
   import Tooltip from "./Tooltip.svelte";
 
@@ -26,9 +25,9 @@
   // Leave room for both bottom controls between the sidebar and panel.
   const inlineTheme = $derived.by(() => {
     void resizeSeq;
-    if (!el || (viz.sel.kind === "none" && !viz.cardsIndexDoc)) return false;
+    if (!el || !viz.panelOpen) return false;
     const width = el.clientWidth;
-    return width - SIDEBAR_W - viz.panelPx(width) < 220;
+    return width - viz.leftInset - viz.panelPx(width) < 220;
   });
 </script>
 
@@ -39,9 +38,16 @@
     <div id="gl-host"><GL {viz} {onSceneReady} {onFirstFrame} /></div>
   {/if}
   <Tooltip {viz} />
-  <DetailPanel {viz} stageEl={el} {resizeSeq} {inlineTheme} />
-  {#if !inlineTheme}<ThemeToggle {viz} stageEl={el} {resizeSeq} />{/if}
-  <AboutBadge {viz} />
+  <div style:display={viz.panelOpen ? "contents" : "none"}
+    ><DetailPanel {viz} stageEl={el} {resizeSeq} {inlineTheme} /></div
+  >
+  {#if !viz.maximized}
+    {#if !inlineTheme}<ThemeToggle {viz} stageEl={el} {resizeSeq} />{/if}
+    <div
+      style:display={viz.narrow && (viz.sideOpen || viz.panelOpen) ? "none" : "contents"}
+      style:--side-inset={viz.leftInset + "px"}><AboutBadge {viz} /></div
+    >
+  {/if}
 </main>
 
 <style>
@@ -50,7 +56,7 @@
        sharing a grid track, so the GL scene always has the whole viewport
        to frame. */
     position: absolute;
-    inset: 0;
+    inset: var(--toolbar-h, 0px) 0 0;
     overflow: hidden;
   }
   #gl-host {

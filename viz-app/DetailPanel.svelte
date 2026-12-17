@@ -5,6 +5,7 @@
   import { encodeHash } from "./hash";
   import { createMd, esc } from "./markdown";
   import { isPlainObject, list } from "./okf-fields";
+  import type { ConceptNode } from "./data";
   import type { VizState } from "./state.svelte";
 
   interface Props {
@@ -43,7 +44,7 @@
 
   const fmtDate = (v: unknown) => formatDate(v, viz.model.cfg.display.dateFormat);
 
-  const fmRows = (n: { id: string; fm: Record<string, unknown> }) => {
+  const fmRows = (n: ConceptNode) => {
     const pathLink = (value: string) => md.pathLink(n.id, value);
     const plain = (k: string, v: unknown): string => {
       if (k === "resource" && typeof v === "string") return pathLink(v) ?? esc(v);
@@ -52,7 +53,12 @@
       const val = esc(Array.isArray(v) ? v.join(", ") : v);
       return k === "description" ? md.autolinkPaths(val) : val;
     };
-    return familyRows({ fmtDate, pathLink, plain }, n.fm);
+    const skip = ["title", "type"];
+    const normalize = (text: string) => text.trim().replace(/\s+/g, " ");
+    const opening = n.body.trim().split(/\r?\n[ \t]*\r?\n/, 1)[0] ?? "";
+    if (typeof n.fm.description === "string" && normalize(n.fm.description) === normalize(opening))
+      skip.push("description");
+    return familyRows({ fmtDate, pathLink, plain }, n.fm, skip);
   };
 
   const sourcesOf = (fm: Record<string, unknown>) => (list(fm, "sources") ?? []).filter(isPlainObject);
@@ -185,11 +191,29 @@
     </header>
     {#if viz.selectedConcept}
       {@const n = viz.selectedConcept}
-      <span class="chip"><span class="dot" style="background:{viz.colorOf(n.type)}"></span>{n.type}</span>
-      <table class="fm">
-        <tbody>{@html fmRows(n)}</tbody>
-      </table>
-      <div id="body-md">{@html md.mdToHtml(n.body, n.id, { sources: sourcesOf(n.fm) })}</div>
+      {@const rows = fmRows(n)}
+      {@const sources = sourcesOf(n.fm)}
+      {#snippet typeLabel()}<span class="chip"
+          ><span class="dot" style="background:{viz.colorOf(n.type)}"></span>{n.type}</span
+        >{/snippet}
+      {#if rows}
+        {#key n.id}
+          <details class="metadata" open={!n.body.trim()}>
+            <summary>
+              {@render typeLabel()}
+              <span class="fields"
+                >Details{#if sources.length}{" · "}{sources.length}
+                  {sources.length === 1 ? "source" : "sources"}{/if}</span
+              >
+              <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"
+                ><path d="M3 6l5 5 5-5" stroke="currentColor" stroke-width="1.6" fill="none" /></svg
+              >
+            </summary>
+            <div class="fields-wrap"><table class="fm"><tbody>{@html rows}</tbody></table></div>
+          </details>
+        {/key}
+      {:else}{@render typeLabel()}{/if}
+      <div id="body-md">{@html md.mdToHtml(n.body, n.id, { sources })}</div>
       <div class="backlinks"><h4>Links to</h4>{@html linkList(outLinks(n.id))}</div>
       <div class="backlinks"><h4>Cited by</h4>{@html linkList(viz.model.inLinks[n.id] || [])}</div>
     {:else if file}
@@ -263,9 +287,8 @@
     right: 0;
     bottom: 0;
     width: min(460px, 85%);
-    /* Inside (left, canvas edge) eases from 90% so the scene reads through
-       faintly at the seam; outside (right, screen edge) is fully opaque. */
-    background: linear-gradient(to right, color-mix(in srgb, var(--surface-1) 90%, transparent), var(--surface-1));
+    background: var(--surface-1);
+    scroll-padding-top: 56px;
     border-left: 1px solid var(--grid);
     padding: 0 18px 18px;
     overflow-y: auto;
@@ -348,33 +371,77 @@
     flex: none;
     box-shadow: 0 0 0 2px var(--surface-1);
   }
+  .metadata {
+    margin-bottom: 16px;
+  }
+  summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    color: var(--ink-2);
+    font-size: 12px;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary:hover,
+  .metadata[open] summary {
+    color: var(--link);
+  }
+  summary .chip {
+    margin: 0 auto 0 0;
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+  summary svg {
+    flex: none;
+  }
+  .metadata[open] svg {
+    transform: rotate(180deg);
+  }
+  .fields {
+    flex: none;
+  }
+  .fields-wrap {
+    overflow-x: auto;
+    margin-top: 12px;
+  }
   table.fm {
     width: 100%;
     border-collapse: collapse;
     font-size: 12px;
+    line-height: 1.55;
     margin: 8px 0 14px;
   }
-  table.fm td {
-    border-top: 1px solid var(--grid);
-    padding: 4px 6px;
-    vertical-align: top;
+  .metadata table.fm {
+    margin: 0;
+    border-bottom: 1px solid var(--grid);
   }
-  table.fm td:first-child {
-    color: var(--ink-muted);
-    white-space: nowrap;
-    width: 1%;
+  table.fm > tbody > :global(tr > td) {
+    border-top: 1px solid var(--grid);
+    padding: 7px 0;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+  table.fm > tbody > :global(tr > td:first-child) {
+    color: var(--ink-2);
+    padding-right: 14px;
+    width: 26%;
   }
   /* OKF v0.2 families (families.ts): nested tables, actor tags, tier/status
      chips, the stale badge. Global — the rows are @html strings. */
   table.fm :global(table.sub) {
     border-collapse: collapse;
     font-size: 11.5px;
-    margin: 2px 0;
+    margin: 0;
+    width: 100%;
   }
   table.fm :global(table.sub td),
   table.fm :global(table.sub th) {
     border-top: 0;
-    padding: 1px 8px 1px 0;
+    padding: 2px 8px 2px 0;
+    vertical-align: top;
     text-align: left;
     white-space: normal;
     width: auto;
@@ -480,48 +547,61 @@
   }
   /* Injected via {@html} — must escape Svelte's scoping. */
   #body-md {
-    font-size: 13.5px;
-    color: var(--ink-2);
+    font-size: 14px;
+    line-height: 1.8;
+    color: color-mix(in srgb, var(--ink-1) 48%, var(--ink-2));
+    overflow-wrap: anywhere;
+    max-width: 72ch;
+    margin-inline: auto;
+  }
+  #body-md :global(strong) {
+    color: var(--ink-1);
+    font-weight: 600;
   }
   /* A rendered markdown document's leading heading acts as the panel title. */
-  .md-doc :global(h3:first-child) {
+  #body-md.md-doc :global(h3:first-child) {
     color: var(--ink-1);
     font-size: 17px;
     margin: 0 0 8px;
   }
   #body-md :global(h3) {
     color: var(--ink-1);
-    font-size: 14px;
-    margin: 14px 0 6px;
+    font-size: 16px;
+    font-weight: 650;
+    line-height: 1.35;
+    margin: 1.45em 0 0.55em;
   }
   #body-md :global(p),
   #body-md :global(ul),
   #body-md :global(ol),
   #body-md :global(pre) {
-    margin: 0 0 8px;
+    margin: 0 0 1em;
   }
   #body-md :global(ul),
   #body-md :global(ol) {
     padding-left: 20px;
   }
   #body-md :global(li) {
-    margin-bottom: 3px;
+    margin-bottom: 5px;
+  }
+  #body-md :global(li::marker) {
+    color: var(--ink-muted);
   }
   #body-md :global(code) {
-    font:
-      12px ui-monospace,
-      Menlo,
-      monospace;
-    background: var(--page);
-    border: 1px solid var(--grid);
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: 0.88em;
+    background: color-mix(in srgb, var(--ink-1) 7%, transparent);
     border-radius: 4px;
-    padding: 0 4px;
+    padding: 0.09em 0.28em;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
   }
   #body-md :global(pre) {
     background: var(--page);
     border: 1px solid var(--grid);
     border-radius: 6px;
-    padding: 8px 10px;
+    padding: 12px 14px;
+    line-height: 1.48;
     overflow-x: auto;
   }
   #body-md :global(pre code) {
@@ -551,6 +631,11 @@
   }
   #body-md :global(a) {
     color: var(--link);
+    text-underline-offset: 0.18em;
+    text-decoration-color: color-mix(in srgb, var(--link) 50%, transparent);
+  }
+  #body-md :global(a:hover) {
+    text-decoration-color: currentColor;
   }
   .dir-list {
     list-style: none;

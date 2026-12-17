@@ -43,13 +43,12 @@
   import { untrack } from "svelte";
   import * as THREE from "three";
   import { ndc as toNdc } from "../gl/pointer";
-  import { SIDEBAR_W } from "../gl/viewShift";
   import { mark } from "../perf";
   import type { VizState } from "../state.svelte";
   import { tubeGradient } from "./arrowFrame";
   import Card from "./Card.svelte";
   import { CARD_RADIUS, inkFor } from "./cardFace";
-  import { BAND_X, BAND_Y, fitView, type CardLayout } from "./cardLayout";
+  import { BAND_X, BAND_Y, CARD_W, CARD_H, fitView, type CardLayout } from "./cardLayout";
   import { cylPose } from "./cylinder";
   import ElbowArrow from "./ElbowArrow.svelte";
   import { createCardMotion, type ArrowState, type OverflowChip as Chip } from "./motion.svelte";
@@ -216,7 +215,7 @@
     // Track only the inputs. Observing motion.settled here would retarget
     // every arrow when a camera tween finishes, even on an unchanged layout.
     const next = layout;
-    const flow = viz.cardFlow;
+    const flow = viz.layoutFlow;
     untrack(() => {
       motion.setLayout(next, flow);
       if (motion.settled) {
@@ -226,19 +225,19 @@
     });
   });
 
-  const rightInset = $derived(viz.sel.kind !== "none" || viz.cardsIndexDoc ? viz.panelPx($size.width) : 0);
-  const stageW = $derived(Math.max(160, $size.width - SIDEBAR_W - rightInset));
+  const rightInset = $derived(viz.rightInset);
+  const stageW = $derived(Math.max(160, $size.width - viz.leftInset - rightInset));
   const stageH = $derived(Math.max(160, $size.height - 48));
-  const fit = $derived(fitView(layout.bounds, stageW, stageH, viz.cardFlow));
+  const fit = $derived(fitView(layout.bounds, stageW, stageH, viz.layoutFlow));
   // Look-at center: the panel inset rides screen-x; the occupied-extent
   // cross center rides whichever world axis the rings extend along, so a
   // one-sided node balances instead of hugging the stage center.
-  const cxTarget = $derived((rightInset - SIDEBAR_W) / 2 / fit.zoom + (viz.cardFlow === "h" ? fit.cross : 0));
-  const cyTarget = $derived(viz.cardFlow === "v" ? fit.cross : 0);
+  const cxTarget = $derived((rightInset - viz.leftInset) / 2 / fit.zoom + (viz.layoutFlow === "h" ? fit.cross : 0));
+  const cyTarget = $derived(viz.layoutFlow === "v" ? fit.cross : 0);
   // The visible half-extent along the band axis (world units at the target
   // zoom): the motion store fades cards out BEFORE the screen edge and
   // surfaces the hidden remainder as overflow chips.
-  const halfBandTarget = $derived(((viz.cardFlow === "v" ? stageW : stageH) / 2 - 24) / fit.zoom);
+  const halfBandTarget = $derived(((viz.layoutFlow === "v" ? stageW : stageH) / 2 - 24) / fit.zoom);
   $effect(() => {
     motion.setViewTargets(fit.zoom, cxTarget, cyTarget);
     motion.setWindow(halfBandTarget);
@@ -298,10 +297,14 @@
   };
 
   /* --- overflow chips ------------------------------------------------------ */
-  /** Chip pose: pinned just inside the fade edge on its band's ring-1 line
-   *  (shared by the template render and the pointer hit test). */
+  /** Tuck the click target into the gutter on the focus side of ring 1.
+   *  Rendering and picking share the same pose on both axes. */
   const chipPose = (o: Chip) => {
-    const cross = motion.flow === "v" ? (o.lane === "in" ? 1 : -1) * BAND_Y[1] : (o.lane === "in" ? -1 : 1) * BAND_X[1];
+    const sign = o.lane === "in" ? 1 : -1;
+    const cross =
+      motion.flow === "v"
+        ? sign * (BAND_Y[1] - (CARD_H + CHIP_H) / 2 - 12)
+        : -sign * (BAND_X[1] - (CARD_W + CHIP_W) / 2 - 12);
     return cylPose(o.dir * (motion.window.fadeEnd - 40), cross, 6, motion.flow);
   };
 
@@ -571,5 +574,5 @@
 {#each motion.overflow as o (o.key)}
   {@const p = chipPose(o)}
   {@const angle = motion.flow === "v" ? (o.dir === 1 ? 0 : Math.PI) : o.dir === 1 ? -Math.PI / 2 : Math.PI / 2}
-  <OverflowChip count={o.count} {angle} pos={p.pos} quat={p.quat} bg={NEUTRAL} ink={INK} />
+  <OverflowChip count={o.count} {angle} pos={p.pos} quat={p.quat} bg={themeVars.bg} ink={INK} />
 {/each}

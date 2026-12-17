@@ -3,6 +3,7 @@
   import { decodeViewHash, encodeViewHash } from "./hash";
   import { installPerf, mark, summary } from "./perf";
   import Sidebar from "./Sidebar.svelte";
+  import WorkspaceBar from "./WorkspaceBar.svelte";
   import Stage from "./Stage.svelte";
   import type { VizState } from "./state.svelte";
 
@@ -135,5 +136,8 @@
 
 <svelte:window onhashchange={applyHash} onpopstate={applyHash} />
 
-<Sidebar {viz} />
-<Stage {viz} {gl} {onSceneReady} {onFirstFrame} />
+<WorkspaceBar {viz} />
+<div class="workspace" style:--toolbar-h={viz.maximized ? "0px" : "52px"}>
+  {#if viz.sideOpen}<Sidebar {viz} />{/if}
+  <Stage {viz} {gl} {onSceneReady} {onFirstFrame} />
+</div>

@@ -618,12 +618,19 @@ try {
   check("graph renders through its composer", (await okf(page, "window.__okf.graph.renderPath")) === "composer");
 
   console.log("9. compact panels leave the theme control clickable");
-  for (const width of [720, 800, 940]) {
+  for (const width of [600, 720, 800, 940]) {
     await page.goto("about:blank");
     await page.setViewport({ width, height: 800 });
     await page.goto("file://" + HTML + "#b/notes");
-    await page.waitForSelector("#panel", { timeout: 5000 });
-    await page.waitForSelector(width < 940 ? "#panel .bar #theme-toggle" : "#stage > #theme-toggle", { timeout: 5000 });
+    await page.waitForSelector("#reader", { timeout: 5000 });
+    check(
+      `reader starts collapsed at ${width}px`,
+      await page.$eval("#reader", (b) => b.getAttribute("aria-expanded") === "false"),
+    );
+    await page.click("#reader");
+    await page.waitForSelector("#panel", { visible: true, timeout: 5000 });
+    check(`reader has the narrow workspace to itself at ${width}px`, !(await page.$("#side")));
+    await page.waitForSelector(width < 680 ? "#panel .bar #theme-toggle" : "#stage > #theme-toggle", { timeout: 5000 });
     if (width === 940) {
       await page.$eval("#about-badge .brand", (brand) => (brand.textContent = "W".repeat(30)));
       check(

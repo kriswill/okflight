@@ -1,56 +1,88 @@
 <script lang="ts">
   import ConceptList from "./ConceptList.svelte";
-  import FacetControls from "./FacetControls.svelte";
-  import IsolateControl from "./IsolateControl.svelte";
   import Legend from "./Legend.svelte";
   import Search from "./Search.svelte";
+  import Results from "./Results.svelte";
   import type { VizState } from "./state.svelte";
-  import ViewToggle from "./ViewToggle.svelte";
-
   const { viz }: { viz: VizState } = $props();
+  let filters = $state(false);
+  const active = $derived(viz.hidden.size + Object.values(viz.facetSel).filter((s) => s !== "all").length);
+  let scroller = $state<HTMLElement>();
+  $effect(() => {
+    void viz.query;
+    if (scroller) scroller.scrollTop = 0;
+  });
 </script>
 
-<aside id="side">
+<aside id="side" aria-label="Explore">
   <div class="top">
-    <!-- Just the workspace name — the brand wordmark and the (?) About
-         opener live on the stage's bottom-left AboutBadge. -->
-    <h1>
-      <span class="name">{viz.model.displayName}</span>
-    </h1>
-    <div class="sub" id="counts">
-      {#if viz.hidden.size > 0 || viz.query.trim() || viz.neighborIds || viz.facetActive}
-        {viz.visibleSorted.length} of {viz.model.nodes.length} concepts · {viz.model.edges.length} links
-      {:else}
-        {viz.model.nodes.length} concepts · {viz.model.edges.length} links
-      {/if}
-    </div>
-    <ViewToggle {viz} />
+    <h1 title={viz.model.displayName}>{viz.model.displayName}</h1>
+    <div id="counts"
+      >{viz.model.nodes.length} concepts <span>·</span> {viz.model.edges.length.toLocaleString()} links</div
+    >
     <Search {viz} />
-    <Legend {viz} />
+    <div class="actions">
+      <button
+        class="filters"
+        class:active={filters || active > 0}
+        aria-expanded={filters}
+        onclick={() => (filters = !filters)}
+      >
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-linejoin="round"
+          stroke-width="1.5"
+          aria-hidden="true"><path d="M1.5 3h13L9.5 8.5V13l-3 1V8.5Z" /></svg
+        >
+        Filters{#if active}<b>{active}</b>{/if}<svg
+          width="12"
+          height="12"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          aria-hidden="true"><path d={filters ? "M3 10l5-5 5 5" : "M3 6l5 5 5-5"} /></svg
+        ></button
+      >
+      {#if active}<button class="reset" onclick={() => viz.resetFilters()}>Reset</button>{/if}
+      <small aria-live="polite"
+        >{viz.query.trim() ? `${viz.searchHits.length} results` : `${viz.visibleSorted.length} shown`}</small
+      >
+    </div>
   </div>
-  <div class="scroll">
-    <ConceptList {viz} />
-  </div>
-  <div class="bottom">
-    <FacetControls {viz} />
-    <IsolateControl {viz} />
+  {#if filters}
+    <section id="filters" aria-label="Filter concepts">
+      {#each viz.model.facets as facet (facet.name)}
+        <label
+          >{facet.name}<select
+            value={viz.facetSel[facet.name]}
+            onchange={(e) => viz.setFacet(facet.name, e.currentTarget.value)}
+          >
+            <option value="all">All</option>{#each facet.values as v}<option value={v}>{v}</option>{/each}
+          </select></label
+        >
+      {/each}
+      <Legend {viz} />
+    </section>
+  {/if}
+  <div class="scroll" bind:this={scroller}>
+    {#if viz.query.trim()}<Results {viz} />{:else}<ConceptList {viz} />{/if}
   </div>
 </aside>
 
 <style>
   #side {
-    /* Overlays the full-bleed canvas (gl/viewShift.ts' SIDEBAR_W constant —
-       the single JS source every consumer imports — must match this; CSS
-       can't share the literal). */
     position: absolute;
-    top: 0;
+    top: var(--toolbar-h, 0px);
     left: 0;
     bottom: 0;
-    width: 260px;
+    width: min(260px, 100%);
     border-right: 1px solid var(--grid);
-    /* Outside (left, screen edge) is fully opaque; inside (right, canvas
-       edge) eases to 90% so the scene reads through faintly at the seam. */
-    background: linear-gradient(to right, var(--surface-1), color-mix(in srgb, var(--surface-1) 90%, transparent));
+    background: var(--surface-1);
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -58,36 +90,97 @@
   }
   .top {
     flex: none;
-    padding: 14px 14px 6px;
+    padding: 16px 14px 6px;
   }
-  .scroll {
-    flex: 1;
-    min-height: 0; /* required: without it a flex column child with overflow
-                      won't actually shrink/scroll — it'll push .bottom out
-                      of the visible area instead */
-    overflow-y: auto;
-    padding: 0 14px 6px;
-  }
-  .bottom {
-    /* No border-top of its own — FacetControls' .facet rule already draws
-       one, which now sits right at this panel's top edge. */
-    flex: none;
-    padding: 0 14px 14px;
-  }
-  #side h1 {
-    display: flex;
-    align-items: center;
+  h1 {
     font-size: 15px;
-    margin-bottom: 2px;
-  }
-  #side h1 .name {
+    font-weight: 650;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  #side .sub {
-    color: var(--ink-muted);
+  #counts {
     font-size: 12px;
-    margin-bottom: 12px;
+    color: var(--ink-2);
+    margin: 2px 0 14px;
+  }
+  #counts span {
+    padding: 0 3px;
+    color: var(--ink-muted);
+  }
+  .actions,
+  button,
+  label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .actions {
+    margin-top: 8px;
+    min-height: 30px;
+  }
+  button {
+    background: none;
+    color: var(--ink-2);
+    font: 500 12px system-ui;
+    border: none;
+    cursor: pointer;
+    padding: 6px 4px;
+    border-radius: 5px;
+  }
+  button:hover {
+    background: var(--grid);
+  }
+  button.active,
+  .reset {
+    color: var(--link);
+  }
+  small {
+    margin-left: auto;
+    color: var(--ink-2);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+  #filters {
+    padding: 4px 14px 10px;
+    max-height: 42%;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  label {
+    justify-content: space-between;
+    color: var(--ink-2);
+    font-size: 12px;
+    text-transform: capitalize;
+    margin: 0 0 8px;
+  }
+  select {
+    width: 130px;
+    max-width: 60%;
+    background: var(--page);
+    color: var(--ink-1);
+    border: 1px solid var(--grid);
+    border-radius: 6px;
+    font: inherit;
+    padding: 5px 7px;
+  }
+  #filters :global(.leg-head) {
+    padding: 6px 0;
+  }
+  .scroll {
+    min-height: 0;
+    flex: 1;
+    overflow: auto;
+    padding: 0 9px 12px;
+    overscroll-behavior: contain;
+  }
+  .scroll :global(.tnode) {
+    min-width: 0;
+  }
+  @media (max-width: 899px) {
+    #side {
+      width: min(340px, 100%);
+      box-shadow: 6px 0 22px #0002;
+    }
   }
 </style>

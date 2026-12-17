@@ -4,7 +4,7 @@ Turn linked Markdown notes into a searchable, interactive graph you can share as
 
 [Documentation](https://kris.net/okflight/) · [Railway demo](https://kris.net/okflight/demo.html#c/board) · [Dotfiles demo](https://kris.net/dotfiles/)
 
-[![OKFlight’s cards view connects the dotfiles index to decisions, hosts, modules and playbooks.](https://kris.net/okflight/dotfiles.webp)](https://kris.net/dotfiles/)
+[![OKFlight’s cards view connects the dotfiles index to decisions, hosts, modules and playbooks.](https://kris.net/okflight/dotfiles.webp?v=0.6.3)](https://kris.net/dotfiles/)
 
 ## Get started
 

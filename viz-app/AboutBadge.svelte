@@ -48,7 +48,7 @@
     background: var(--surface-1);
     color: var(--ink-2);
     font: inherit;
-    font-size: 14.5px;
+    font-size: var(--text-badge);
     line-height: 1;
     cursor: pointer;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
@@ -68,7 +68,7 @@
     height: 21px;
     border: 1px solid var(--ink-muted);
     border-radius: 50%;
-    font-size: 12.5px;
+    font-size: var(--text-compact);
     font-weight: 600;
     color: var(--ink-muted);
   }

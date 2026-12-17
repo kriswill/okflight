@@ -50,7 +50,7 @@
     border-bottom: 1px solid var(--grid);
     color: var(--ink-1);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--text-sm);
     cursor: pointer;
     overflow-wrap: anywhere;
   }
@@ -64,7 +64,7 @@
     align-items: center;
     gap: 6px;
     color: var(--ink-2);
-    font-size: 11px;
+    font-size: var(--text-caption);
   }
   small span {
     height: 7px;
@@ -78,7 +78,7 @@
   }
   div {
     color: var(--ink-2);
-    font-size: 12px;
+    font-size: var(--text-xs);
     line-height: 1.45;
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -92,7 +92,7 @@
     border-radius: 2px;
   }
   p {
-    font-size: 13px;
+    font-size: var(--text-sm);
     padding: 6px;
     overflow-wrap: anywhere;
   }

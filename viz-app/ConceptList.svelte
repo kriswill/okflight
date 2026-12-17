@@ -36,8 +36,9 @@
            color starts at the fork and runs past any expanded descendants. -->
       <svg class="stem" aria-hidden="true">
         <!-- Paint the continuation first so the sibling elbow stays on top. -->
-        {#if next}<line x1="2" y1="8" x2="2" y2="100%" stroke={viz.colorOf(next.node.type)} />{/if}
-        <path d={index === 0 ? "M2 -8 V8 Q2 14 8 14 H10" : "M2 0 V8 Q2 14 8 14 H10"} stroke="var(--dot)" />
+        {#if next}<line x1="2" y1="0" x2="2" y2="100%" stroke={viz.colorOf(next.node.type)} />{/if}
+        {#if index === 0}<line x1="2" y1="-1rem" x2="2" y2="0" stroke="var(--dot)" />{/if}
+        <path d="M2 0 Q2 6 8 6 H10" stroke="var(--dot)" />
       </svg>
     {/if}
     {@render row(t.node)}
@@ -69,7 +70,10 @@
   #list {
     border-top: 1px solid var(--grid);
     padding-top: 10px;
-    /* Dot centers are (8,14) within each 28px row, independent of font metrics. */
+    /* Each elbow ends 6px below its origin, at the center of the label. */
+    font-size: var(--text-sm);
+    line-height: calc(18 / 13);
+    --row-middle: calc(0.5lh + 5px);
     --indent: 14px;
   }
   #list a {
@@ -79,8 +83,6 @@
     border-radius: 5px;
     color: var(--ink-2);
     text-decoration: none;
-    font-size: 13px;
-    line-height: 18px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -99,7 +101,7 @@
   }
   .dot {
     position: absolute;
-    top: 10px;
+    top: calc(50% - 4px);
     left: 4px;
     width: 8px;
     height: 8px;
@@ -115,7 +117,7 @@
   }
   .stem {
     position: absolute;
-    top: 0;
+    top: calc(var(--row-middle) - 6px);
     left: calc(6px - var(--indent));
     width: 10px;
     height: 100%;
@@ -133,7 +135,7 @@
     width: 100%;
     padding: 4px;
     font: inherit;
-    font-size: 12px;
+    font-size: var(--text-xs);
     text-align: left;
     color: var(--ink-muted);
     background: none;

@@ -90,17 +90,17 @@
   }
   .top {
     flex: none;
-    padding: 16px 14px 6px;
+    padding: 1rem 0.875rem 0.375rem;
   }
   h1 {
-    font-size: 15px;
+    font-size: var(--text-base);
     font-weight: 650;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   #counts {
-    font-size: 12px;
+    font-size: var(--text-xs);
     color: var(--ink-2);
     margin: 2px 0 14px;
   }
@@ -118,11 +118,12 @@
   .actions {
     margin-top: 8px;
     min-height: 30px;
+    flex-wrap: wrap;
   }
   button {
     background: none;
     color: var(--ink-2);
-    font: 500 12px system-ui;
+    font: 500 var(--text-xs) system-ui;
     border: none;
     cursor: pointer;
     padding: 6px 4px;
@@ -138,7 +139,7 @@
   small {
     margin-left: auto;
     color: var(--ink-2);
-    font-size: 11px;
+    font-size: var(--text-caption);
     font-variant-numeric: tabular-nums;
   }
   #filters {
@@ -150,7 +151,7 @@
   label {
     justify-content: space-between;
     color: var(--ink-2);
-    font-size: 12px;
+    font-size: var(--text-xs);
     text-transform: capitalize;
     margin: 0 0 8px;
   }

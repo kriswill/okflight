@@ -291,15 +291,16 @@ export function createMd({
     let mathBlock: { close: string; lines: string[] } | null = null;
     let para: string[] = [];
     let tbl: string[] = [];
+    // Format complete items and paragraphs so inline spans can cross soft wraps.
     const flushList = () => {
       if (list) {
-        out.push(`<${list.type}><li>${list.items.join("</li><li>")}</li></${list.type}>`);
+        out.push(`<${list.type}><li>${list.items.map(inline).join("</li><li>")}</li></${list.type}>`);
         list = null;
       }
     };
     const flushPara = () => {
       if (para.length) {
-        out.push(`<p>${para.join(" ")}</p>`);
+        out.push(`<p>${inline(para.join(" "))}</p>`);
         para = [];
       }
     };
@@ -317,7 +318,7 @@ export function createMd({
       const sep = lines.length > 1 ? splitRow(lines[1]) : null;
       if (!sep || !sep.every((c) => /^:?-+:?$/.test(c))) {
         // Not a real table (no delimiter row) — keep old paragraph behavior.
-        for (const l of lines) para.push(inline(l));
+        for (const l of lines) para.push(l);
         flushPara();
         return;
       }
@@ -396,11 +397,11 @@ export function createMd({
         const type = ul ? "ul" : "ol";
         if (list && list.type !== type) flushList();
         list = list || { type, items: [] };
-        list.items.push(inline((ul || ol)![1]));
+        list.items.push((ul || ol)![1]);
         continue;
       }
       if (list && /^\s{2,}\S/.test(line)) {
-        list.items[list.items.length - 1] += " " + inline(line.trim());
+        list.items[list.items.length - 1] += " " + line.trim();
         continue;
       }
       if (!line.trim()) {
@@ -409,7 +410,7 @@ export function createMd({
         continue;
       }
       flushList();
-      para.push(inline(line));
+      para.push(line);
     }
     // An unterminated display block still renders what it collected.
     if (mathBlock) out.push(tex(mathBlock.lines.join("\n").trim(), true));

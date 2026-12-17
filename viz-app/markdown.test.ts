@@ -27,6 +27,19 @@ describe("inline rendering", () => {
     );
   });
 
+  test("bold spans a soft wrap after inline code", () => {
+    expect(md.mdToHtml("`accessSync` offers **no\nenv-var override** — so", from)).toBe(
+      "<p><code>accessSync</code> offers <b>no env-var override</b> — so</p>",
+    );
+  });
+
+  test("wraps stay within a paragraph or list item and code stays literal", () => {
+    expect(md.mdToHtml("- **two\n  lines** and `**literal**`\n- **next\n- item**", from)).toBe(
+      "<ul><li><b>two lines</b> and <code>**literal**</code></li><li>**next</li><li>item**</li></ul>",
+    );
+    expect(md.mdToHtml("**first\n\nsecond**", from)).toBe("<p>**first</p><p>second**</p>");
+  });
+
   test("verified commit-hash code span links out to GitHub by full oid", () => {
     expect(md.mdToHtml("landed in `abc1234` upstream", from)).toBe(
       '<p>landed in <code><a href="https://github.com/acme/widgets/commit/abc1234def5678901234567890123456789012ab"' +

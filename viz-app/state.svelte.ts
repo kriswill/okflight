@@ -523,7 +523,7 @@ export function createVizState(model: VizModel) {
      *  scheme; a toggle pick overrides it, and these track the pick. */
     theme() {
       return {
-        bg: cssVar("--page"),
+        bg: cssVar("--canvas"),
         labelInk: cssVar("--ink-2"),
         labelStroke: cssVar("--surface-1"),
         /** Primary page ink — card-face text. */

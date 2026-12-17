@@ -117,7 +117,7 @@
     color: var(--ink-2);
     padding: 0 8px;
     height: 32px;
-    font: 500 13px system-ui;
+    font: 500 var(--text-sm) system-ui;
     border-radius: 7px;
     cursor: pointer;
   }

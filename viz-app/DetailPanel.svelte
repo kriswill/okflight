@@ -288,9 +288,9 @@
     bottom: 0;
     width: min(460px, 85%);
     background: var(--surface-1);
-    scroll-padding-top: 56px;
+    scroll-padding-top: 3.5rem;
     border-left: 1px solid var(--grid);
-    padding: 0 18px 18px;
+    padding: 0 1.125rem 1.125rem;
     overflow-y: auto;
     z-index: 2;
   }
@@ -315,14 +315,14 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    margin: 0 -18px 12px;
-    padding: 10px 18px;
+    margin: 0 -1.125rem 0.75rem;
+    padding: 0.625rem 1.125rem;
     background: var(--surface-1);
     border-bottom: 1px solid var(--grid);
   }
   .bar .back,
   .bar .crumb {
-    font-size: 12px;
+    font-size: var(--text-xs);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -331,7 +331,7 @@
     color: var(--ink-muted);
   }
   .bar .crumb.title {
-    font-size: 16px;
+    font-size: var(--text-title);
     font-weight: 600;
     color: var(--ink-1);
   }
@@ -343,21 +343,21 @@
     flex: none;
     cursor: pointer;
     color: var(--ink-muted);
-    font-size: 18px;
+    font-size: var(--text-xl);
     line-height: 1;
     border: 0;
     background: none;
     padding: 0;
   }
   #panel h2 {
-    font-size: 17px;
+    font-size: var(--text-lg);
     margin: 0 0 4px;
   }
   .chip {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-size: 12px;
+    font-size: var(--text-xs);
     color: var(--ink-2);
     border: 1px solid var(--grid);
     border-radius: 999px;
@@ -380,7 +380,7 @@
     gap: 6px;
     cursor: pointer;
     color: var(--ink-2);
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
   summary::-webkit-details-marker {
     display: none;
@@ -401,7 +401,9 @@
     transform: rotate(180deg);
   }
   .fields {
-    flex: none;
+    text-align: right;
+    flex-shrink: 0;
+    max-width: 60%;
   }
   .fields-wrap {
     overflow-x: auto;
@@ -410,7 +412,7 @@
   table.fm {
     width: 100%;
     border-collapse: collapse;
-    font-size: 12px;
+    font-size: var(--text-xs);
     line-height: 1.55;
     margin: 8px 0 14px;
   }
@@ -433,7 +435,7 @@
      chips, the stale badge. Global — the rows are @html strings. */
   table.fm :global(table.sub) {
     border-collapse: collapse;
-    font-size: 11.5px;
+    font-size: var(--text-note);
     margin: 0;
     width: 100%;
   }
@@ -459,7 +461,7 @@
   }
   table.fm :global(tr.win td) {
     color: var(--ink-muted);
-    font-size: 11px;
+    font-size: var(--text-caption);
   }
   table.fm :global(ul.events) {
     margin: 2px 0 0;
@@ -472,7 +474,7 @@
   }
   table.fm :global(.actor .kind) {
     color: var(--ink-muted);
-    font-size: 10px;
+    font-size: var(--text-micro);
     text-transform: uppercase;
     letter-spacing: 0.04em;
     margin-right: 3px;
@@ -487,8 +489,8 @@
   }
   table.fm :global(.fam-chip) {
     display: inline-block;
-    font-size: 10.5px;
-    line-height: 16px;
+    font-size: var(--text-fine);
+    line-height: calc(16 / 10.5);
     padding: 0 7px;
     border-radius: 999px;
     border: 1px solid var(--grid);
@@ -514,14 +516,14 @@
     color: var(--danger, #f85149);
   }
   #body-md :global(sup.fn) {
-    font-size: 10px;
+    font-size: var(--text-micro);
     line-height: 0;
   }
   #body-md :global(.footnotes) {
     border-top: 1px solid var(--grid);
     margin-top: 12px;
     padding-top: 6px;
-    font-size: 11.5px;
+    font-size: var(--text-note);
     color: var(--ink-muted);
   }
   #body-md :global(.footnotes ol) {
@@ -539,7 +541,7 @@
     padding-top: 0;
   }
   .backlinks h4 {
-    font-size: 12px;
+    font-size: var(--text-xs);
     color: var(--ink-muted);
     margin-bottom: 4px;
     text-transform: uppercase;
@@ -547,7 +549,7 @@
   }
   /* Injected via {@html} — must escape Svelte's scoping. */
   #body-md {
-    font-size: 14px;
+    container-type: inline-size;
     line-height: 1.8;
     color: color-mix(in srgb, var(--ink-1) 48%, var(--ink-2));
     overflow-wrap: anywhere;
@@ -561,17 +563,20 @@
   /* A rendered markdown document's leading heading acts as the panel title. */
   #body-md.md-doc :global(h3:first-child) {
     color: var(--ink-1);
-    font-size: 17px;
+    font-size: var(--text-lg);
     margin: 0 0 8px;
   }
   #body-md :global(h3) {
     color: var(--ink-1);
-    font-size: 16px;
+    font-size: var(--text-title);
     font-weight: 650;
     line-height: 1.35;
     margin: 1.45em 0 0.55em;
   }
-  #body-md :global(p),
+  #body-md :global(p) {
+    line-height: 1.95;
+    margin: 0 0 1.2em;
+  }
   #body-md :global(ul),
   #body-md :global(ol),
   #body-md :global(pre) {
@@ -590,11 +595,20 @@
   #body-md :global(code) {
     font-family: ui-monospace, Menlo, monospace;
     font-size: 0.88em;
-    background: color-mix(in srgb, var(--ink-1) 7%, transparent);
+  }
+  #body-md :global(:not(pre) > code) {
+    font-size: 0.93em;
+    color: color-mix(in srgb, var(--ink-1) 55%, #d89532);
+    background: color-mix(in srgb, var(--ink-1) 12%, transparent);
     border-radius: 4px;
-    padding: 0.09em 0.28em;
-    -webkit-box-decoration-break: clone;
-    box-decoration-break: clone;
+    padding: 0.1em 0.3em;
+  }
+  /* Cloning padding at every soft wrap can push long paths into the gutter. */
+  @container (min-width: 24rem) {
+    #body-md :global(:not(pre) > code) {
+      -webkit-box-decoration-break: clone;
+      box-decoration-break: clone;
+    }
   }
   #body-md :global(pre) {
     background: var(--page);
@@ -604,10 +618,8 @@
     line-height: 1.48;
     overflow-x: auto;
   }
-  #body-md :global(pre code) {
-    border: 0;
-    background: none;
-    padding: 0;
+  #body-md :global(a > code) {
+    color: inherit;
   }
   #body-md :global(.tbl-wrap) {
     overflow-x: auto;
@@ -615,7 +627,7 @@
   }
   #body-md :global(.tbl-wrap table) {
     border-collapse: collapse;
-    font-size: 12.5px;
+    font-size: var(--text-compact);
     width: 100%;
   }
   #body-md :global(.tbl-wrap th),
@@ -642,7 +654,7 @@
     padding: 0;
     margin-top: 12px;
     font:
-      12.5px/1.6 ui-monospace,
+      var(--text-compact)/1.6 ui-monospace,
       Menlo,
       monospace;
   }
@@ -659,7 +671,7 @@
   }
   .dir-list .meta {
     color: var(--ink-muted);
-    font-size: 11px;
+    font-size: var(--text-caption);
     white-space: nowrap;
   }
   .src {
@@ -671,7 +683,7 @@
     white-space: pre;
     margin-top: 12px;
     font:
-      12px/1.55 ui-monospace,
+      var(--text-xs)/1.55 ui-monospace,
       Menlo,
       monospace;
     color: var(--ink-2);

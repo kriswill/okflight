@@ -686,6 +686,37 @@ try {
       (await page.$eval("#theme-toggle", (b) => b.getAttribute("aria-label"))) === theme,
     );
   }
+  console.log("10. viewer typography respects the browser's default font size");
+  const cdp = await page.createCDPSession();
+  await page.setViewport({ width: 1400, height: 900 });
+  for (const standard of [16, 24]) {
+    await page.goto("about:blank");
+    await cdp.send("Page.setFontSizes", { fontSizes: { standard } });
+    await page.goto("file://" + HTML + "#c/hub");
+    await page.waitForSelector("#body-md p", { visible: true, timeout: 5000 });
+    check(
+      `reader and tree scale at ${standard}px without detaching stems`,
+      await page.evaluate((size) => {
+        const prose = getComputedStyle(document.querySelector("#body-md p")!);
+        const rows = [...document.querySelectorAll<SVGPathElement>("#list .stem path")];
+        return (
+          parseFloat(prose.fontSize) === (size * 15) / 16 &&
+          parseFloat(prose.lineHeight) === (size * 29.25) / 16 &&
+          parseFloat(prose.marginBottom) === (size * 18) / 16 &&
+          rows.length > 0 &&
+          rows.every((path) => {
+            const link = path.closest("svg")!.nextElementSibling!;
+            const dot = link.querySelector(".dot")!.getBoundingClientRect();
+            const tip = path.getPointAtLength(path.getTotalLength()).matrixTransform(path.getScreenCTM()!);
+            return (
+              parseFloat(getComputedStyle(link).fontSize) === (size * 13) / 16 &&
+              Math.abs(tip.y - dot.top - dot.height / 2) < 0.5
+            );
+          })
+        );
+      }, standard),
+    );
+  }
   check("no page errors", pageErrors.length === 0, pageErrors.join("; "));
 } finally {
   await browser.close();

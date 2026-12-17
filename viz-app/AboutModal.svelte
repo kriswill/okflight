@@ -199,7 +199,7 @@
     margin-bottom: 8px;
   }
   h2 {
-    font-size: 16px;
+    font-size: var(--text-title);
   }
   .badge {
     color: var(--ink-muted);
@@ -210,7 +210,7 @@
     flex: none;
     cursor: pointer;
     color: var(--ink-muted);
-    font-size: 18px;
+    font-size: var(--text-xl);
     line-height: 1;
     border: 0;
     background: none;
@@ -221,15 +221,15 @@
   }
   .about {
     color: var(--ink-2);
-    font-size: 12.5px;
+    font-size: var(--text-compact);
   }
   .counts {
     color: var(--ink-muted);
-    font-size: 12px;
+    font-size: var(--text-xs);
     margin: 6px 0 12px;
   }
   h3 {
-    font-size: 11px;
+    font-size: var(--text-caption);
     font-weight: 600;
     color: var(--ink-muted);
     text-transform: uppercase;
@@ -239,10 +239,10 @@
   table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 12.5px;
+    font-size: var(--text-compact);
   }
   th {
-    font-size: 10.5px;
+    font-size: var(--text-fine);
     font-weight: 600;
     color: var(--ink-muted);
     text-transform: uppercase;
@@ -272,12 +272,12 @@
   }
   .gen {
     color: var(--ink-muted);
-    font-size: 11.5px;
+    font-size: var(--text-note);
     margin-top: 10px;
   }
   .tool {
     color: var(--ink-muted);
-    font-size: 11.5px;
+    font-size: var(--text-note);
     margin-top: 6px;
   }
   .tool a {
@@ -304,12 +304,12 @@
   }
   .lic-note {
     color: var(--ink-muted);
-    font-size: 11.5px;
+    font-size: var(--text-note);
     margin-bottom: 6px;
   }
   details.lic {
     margin: 2px 0;
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
   details.lic summary {
     cursor: pointer;
@@ -322,7 +322,7 @@
     margin: 6px 0 10px;
     padding: 8px 10px;
     font:
-      10.5px/1.5 ui-monospace,
+      var(--text-fine)/1.5 ui-monospace,
       Menlo,
       monospace;
     white-space: pre-wrap;

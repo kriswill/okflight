@@ -711,11 +711,13 @@ describe("theme toggle", () => {
     s.systemSchemeChanged(false); // light OS…
     s.setTheme(1); // …dark theme picked: values come from THEMES[1], not the scheme
     expect(s.dark).toBe(false);
-    expect(s.theme().ink).toBe("#ffffff");
-    expect(s.theme().neutral).toBe("#383835");
+    expect(s.theme().ink).toBe("#e6e7e9");
+    expect(s.theme().bg).toBe("#050608");
+    expect(s.theme().neutral).toBe("#4b4e53");
     s.setTheme(0);
-    expect(s.theme().ink).toBe("#0b0b0b");
-    expect(s.theme().neutral).toBe("#c0bfb2");
+    expect(s.theme().ink).toBe("#121316");
+    expect(s.theme().bg).toBe("#ffffff");
+    expect(s.theme().neutral).toBe("#c4c6ca");
   });
 
   test("setTheme applies inline vars, persists, and bumps the palette", () => {
@@ -723,7 +725,7 @@ describe("theme toggle", () => {
     const before = s.paletteVersion;
     s.setTheme(1);
     expect(s.themeIndex).toBe(1);
-    expect(rootVar("--page")).toBe("#0d0d0d"); // dark
+    expect(rootVar("--page")).toBe("#0f1013"); // dark
     expect(localStorage.getItem("okfVizTheme")).toBe("1");
     expect(s.paletteVersion).toBe(before + 1);
     s.setTheme(99); // out of range ignored
@@ -734,7 +736,7 @@ describe("theme toggle", () => {
     localStorage.setItem("okfVizTheme", "1");
     const s = createVizState(model());
     expect(s.themeIndex).toBe(1);
-    expect(rootVar("--page")).toBe("#0d0d0d"); // dark
+    expect(rootVar("--page")).toBe("#0f1013"); // dark
   });
 
   test("OS scheme flip moves the toggle only while unpicked", () => {

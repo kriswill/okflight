@@ -46,7 +46,7 @@
     border-radius: 50%;
     background: var(--surface-1);
     color: var(--ink-2);
-    font-size: 16px;
+    font-size: var(--text-title);
     line-height: 1;
     cursor: pointer;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);

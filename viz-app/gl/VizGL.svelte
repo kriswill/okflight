@@ -82,6 +82,6 @@
     align-items: center;
     justify-content: center;
     color: var(--ink-muted);
-    font-size: 14px;
+    font-size: var(--text-md);
   }
 </style>

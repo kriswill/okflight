@@ -60,6 +60,7 @@
     overflow: hidden;
   }
   #gl-host {
+    background: var(--canvas);
     position: absolute;
     inset: 0;
   }

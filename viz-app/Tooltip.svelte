@@ -29,11 +29,11 @@
   }
   #tip .t {
     color: var(--ink-muted);
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
   #tip .d {
     color: var(--ink-2);
-    font-size: 12px;
+    font-size: var(--text-xs);
     margin-top: 3px;
   }
 </style>

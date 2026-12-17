@@ -100,7 +100,7 @@
     gap: 6px;
   }
   #viewtoggle {
-    font-size: 13px;
+    font-size: var(--text-sm);
     color: var(--ink-2);
     gap: 12px;
   }
@@ -122,7 +122,7 @@
   }
   button.seg,
   summary {
-    height: 28px;
+    min-height: 28px;
     padding: 0 11px;
     font-weight: 500;
     border-radius: 7px;
@@ -154,7 +154,7 @@
     top: 46px;
     left: 50%;
     transform: translateX(-50%);
-    width: min(275px, 95vw);
+    width: min(17.1875rem, 95vw);
     padding: 15px;
     display: grid;
     gap: 12px;
@@ -170,9 +170,10 @@
     cursor: pointer;
   }
   #flow button {
-    font-size: 17px;
+    font-size: var(--text-lg);
   }
   .options .row {
+    flex-wrap: wrap;
     gap: 2px;
   }
   #hops {

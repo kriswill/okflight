@@ -42,7 +42,7 @@
     align-items: center;
     gap: 8px;
     padding: 0 9px;
-    height: 36px;
+    min-height: 2.25rem;
     border-radius: 8px;
     border: 1px solid var(--baseline);
     background: var(--page);
@@ -60,13 +60,13 @@
     border: none;
     background: none;
     font: inherit;
-    font-size: 13px;
+    font-size: var(--text-sm);
     color: var(--ink-1);
   }
   kbd {
     border: 1px solid var(--grid);
     padding: 0 5px;
     border-radius: 4px;
-    font: 12px/18px monospace;
+    font: var(--text-xs)/1.5 monospace;
   }
 </style>

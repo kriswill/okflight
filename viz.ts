@@ -692,7 +692,23 @@ const assemble = (totalBytes: number) => {
 <style>
   /* Un-picked defaults: the "light" and "dark" stops from viz-app/themes.ts,
      inlined at build time so the pre-hydration paint can never drift. */
-  :root { ${themeCss("light")} }
+  /* Keep the browser's root size. At 16px, body text is 15px. */
+  :root {
+    ${themeCss("light")}
+    --text-micro: 0.625rem;
+    --text-fine: 0.65625rem;
+    --text-caption: 0.6875rem;
+    --text-note: 0.71875rem;
+    --text-xs: 0.75rem;
+    --text-compact: 0.78125rem;
+    --text-sm: 0.8125rem;
+    --text-md: 0.875rem;
+    --text-badge: 0.90625rem;
+    --text-base: 0.9375rem;
+    --text-title: 1rem;
+    --text-lg: 1.0625rem;
+    --text-xl: 1.125rem;
+  }
   @media (prefers-color-scheme: dark) {
     :root { ${themeCss("dark")} }
   }
@@ -702,7 +718,7 @@ const assemble = (totalBytes: number) => {
   a:hover { text-decoration-color: var(--link); }
   html, body { height: 100%; }
   body {
-    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+    font: var(--text-base)/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
     color: var(--ink-1); background: var(--page);
     position: relative; overflow: hidden;
   }
@@ -711,11 +727,11 @@ const assemble = (totalBytes: number) => {
      re-declare an identical scoped copy. */
   .hint {
     margin-right: auto;
-    color: var(--ink-muted); font-size: 11px;
+    color: var(--ink-muted); font-size: var(--text-caption);
     text-transform: uppercase; letter-spacing: 0.05em;
   }
   .seg {
-    padding: 2px 6px; font: inherit; font-size: 12px;
+    padding: 2px 6px; font: inherit; font-size: var(--text-xs);
     color: var(--ink-muted); background: none;
     border: 1px solid transparent; border-radius: 5px; cursor: pointer;
   }

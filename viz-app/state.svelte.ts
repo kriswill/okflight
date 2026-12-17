@@ -56,16 +56,19 @@ export function createVizState(model: VizModel) {
   let hover = $state<Hover | null>(null);
   let panelW = $state(typeof localStorage === "undefined" ? 0 : +(localStorage.getItem(PANEL_KEY) || 0));
   let legendCollapsed = $state(typeof localStorage === "undefined" ? true : localStorage.getItem(LEGEND_KEY) !== "0");
-  let dark = $state(typeof matchMedia === "undefined" ? false : matchMedia("(prefers-color-scheme: dark)").matches);
+  const initialDark = typeof matchMedia === "undefined" ? false : matchMedia("(prefers-color-scheme: dark)").matches;
+  let dark = $state(initialDark);
   let paletteVersion = $state(0);
 
   // Theme toggle: an explicit pick is persisted and overrides the OS scheme
   // (inline :root vars beat the media block); otherwise follow the scheme.
   const storedTheme = typeof localStorage === "undefined" ? null : localStorage.getItem(THEME_KEY);
-  let themeIndex = $state(
-    storedTheme != null && +storedTheme >= 0 && +storedTheme < THEMES.length ? +storedTheme : defaultThemeIndex(dark),
-  );
-  if (storedTheme != null) applyThemeVars(themeIndex);
+  const initialTheme =
+    storedTheme != null && +storedTheme >= 0 && +storedTheme < THEMES.length
+      ? +storedTheme
+      : defaultThemeIndex(initialDark);
+  let themeIndex = $state(initialTheme);
+  if (storedTheme != null) applyThemeVars(initialTheme);
 
   const search = $derived(buildSearch(model));
   const hits = $derived(query.trim() ? search(query) : []);

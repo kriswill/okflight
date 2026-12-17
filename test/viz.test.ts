@@ -56,6 +56,7 @@ tags: red, blue`,
     writeFileSync(join(root, "external.md"), "---\ntype: Topic\n---\nexternal content");
     const run = Bun.spawnSync([process.execPath, join(import.meta.dir, "../viz.ts")], { cwd: root });
     if (run.exitCode) throw new Error(run.stderr.toString());
+    expect(run.stderr.toString()).not.toContain("state_referenced_locally");
     const html = readFileSync(join(kb, "viz.html"), "utf8");
     const raw: RawData = JSON.parse(html.match(/<script id="data" type="application\/json">(.*?)<\/script>/s)![1]!);
     return { html, model: buildModel(raw) };

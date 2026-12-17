@@ -599,6 +599,7 @@
     bg={colorFor.get(r.id) ?? NEUTRAL}
     title={r.w === MARKER_SIZE ? "" : titleFor(r)}
     desc={descFor(r)}
+    focusFlow={r.kind === "focus" ? viz.cardFlow : undefined}
     outline={r.w === MARKER_SIZE || outlineFor(r)}
     ink={INK}
     {registerCard}

@@ -51,13 +51,13 @@ export interface EdgeState {
 export function paintEdgeColors(ca: THREE.Color, cb: THREE.Color, s: EdgeState, ctx: PaintCtx): void {
   if (ctx.darkBg) {
     // Rest state: a uniform quiet web; edges only assert themselves for a selection.
-    const k = s.dim ? (s.hasSelection && !s.active ? 0.04 : 0.08) : s.hasSelection ? 0.75 : 0.28;
+    const k = s.dim ? (s.hasSelection && !s.active ? 0.03 : 0.08) : s.hasSelection ? 0.75 : 0.28;
     ca.multiplyScalar(k);
     cb.multiplyScalar(k);
   } else {
     // Normal blending: visibility comes from staying darker than the page.
     // The rest of the web stays a visible whisper during a selection.
-    const t = s.dim ? (s.hasSelection && !s.active ? 0.8 : 0.84) : s.hasSelection ? 0.08 : 0.42;
+    const t = s.dim ? (s.hasSelection && !s.active ? 0.85 : 0.84) : s.hasSelection ? 0.08 : 0.42;
     ca.lerp(ctx.bg, t);
     cb.lerp(ctx.bg, t);
   }

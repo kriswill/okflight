@@ -5,6 +5,7 @@
 // only: happy-dom has no real 2D text metrics.
 import * as THREE from "three";
 import { relLuminance } from "../color";
+import type { CardFlow } from "./cardLayout";
 import { wrapLines } from "./cardText";
 
 /** Readable ink for a #rrggbb background by WCAG relative luminance. */
@@ -28,6 +29,7 @@ export interface CardFaceOpts {
   /** Structural (dir/root) card: transparent body, `bg`-colored border,
    *  text in `ink` — reads as a waypoint, not a document. */
   outline?: boolean;
+  focusFlow?: CardFlow;
   /** Text color for outline faces (the page ink; solid faces derive theirs
    *  from `bg` contrast). */
   ink?: string;
@@ -117,7 +119,30 @@ export function makeCardFace(o: CardFaceOpts): THREE.CanvasTexture {
     ctx.globalAlpha = 0.08;
     ctx.fill();
     ctx.globalAlpha = 1;
-    ctx.strokeStyle = o.bg;
+    const border = o.focusFlow ? `color-mix(in srgb, ${o.bg} 70%, ${ink})` : o.bg;
+    if (o.focusFlow) {
+      // A shallow elliptical wash on the two edges without connectors.
+      ctx.save();
+      ctx.clip();
+      ctx.translate(W / 2, H / 2);
+      const horizontal = o.focusFlow === "h";
+      if (!horizontal) ctx.rotate(Math.PI / 2);
+      const half = (horizontal ? H : W) / 2;
+      const depth = 16 * s;
+      ctx.scale((horizontal ? W : H) / 2, depth);
+      ctx.globalAlpha = 0.72;
+      for (const sign of [-1, 1]) {
+        const y = (sign * half) / depth;
+        const glow = ctx.createRadialGradient(0, y, 0, 0, y, 1);
+        glow.addColorStop(0.2, border);
+        glow.addColorStop(0.6, `color-mix(in srgb, ${o.bg} 38%, transparent)`);
+        glow.addColorStop(1, "transparent");
+        ctx.fillStyle = glow;
+        ctx.fillRect(-1, y - 1, 2, 2);
+      }
+      ctx.restore();
+    }
+    ctx.strokeStyle = border;
     ctx.lineWidth = lw;
     ctx.stroke();
   } else {
@@ -135,7 +160,8 @@ export function makeCardFace(o: CardFaceOpts): THREE.CanvasTexture {
     ctx.globalAlpha = 1;
   }
 
-  const padX = 12 * s;
+  const padX = (o.focusFlow ? 16 : 12) * s;
+  const titleSize = o.focusFlow ? 16 : 15;
   const maxW = W - padX * 2;
   const font = (px: number, weight: number) =>
     (ctx.font = `${weight} ${Math.round(px * s)}px ui-sans-serif, system-ui, -apple-system, sans-serif`);
@@ -143,16 +169,16 @@ export function makeCardFace(o: CardFaceOpts): THREE.CanvasTexture {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
-  font(15, 600);
+  font(titleSize, 600);
   const titleLines = wrapLines(o.title, maxW, (t) => ctx.measureText(t).width, 2);
   font(12, 400);
   const descLines = o.desc ? wrapLines(o.desc, maxW, (t) => ctx.measureText(t).width, 2) : [];
 
-  const titleLh = 19 * s;
+  const titleLh = (titleSize + 4) * s;
   const descLh = 15 * s;
   const block = titleLines.length * titleLh + descLines.length * descLh + (descLines.length ? 4 * s : 0);
   let y = (H - block) / 2 + titleLh / 2;
-  font(15, 600);
+  font(titleSize, 600);
   for (const line of titleLines) {
     ctx.fillText(line, W / 2, y);
     y += titleLh;

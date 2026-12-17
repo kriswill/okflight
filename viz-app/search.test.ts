@@ -43,3 +43,15 @@ test("indices and embedded files are searchable without matching highlighting ma
   expect(find("span")).toEqual([]);
   expect(find("example.org")).toEqual([]);
 });
+
+test("excerpts trim partial words without losing matches inside long paths", () => {
+  const body = "introductory ".repeat(4) + "needle " + "following ".repeat(16);
+  const path = "a".repeat(150) + "/needle/" + "b".repeat(150);
+  const search = buildSearch(
+    buildModel({ nodes: [node("a", "Note", "Alpha", { body }), node("b", "Note", "Beta", { body: path })], edges: [] }),
+  );
+  const hits = search("needle");
+  expect(hits[0]!.excerpt).toBe("…introductory introductory needle " + "following ".repeat(9).trimEnd() + "…");
+  expect(hits[1]!.excerpt).toContain("/needle/");
+  expect(hits[1]!.excerpt.length).toBeLessThanOrEqual(127);
+});

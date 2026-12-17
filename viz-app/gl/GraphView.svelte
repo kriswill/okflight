@@ -165,16 +165,23 @@
   // against the unfitted constructor pose would tween in from nowhere.
   let fitted = $state(false);
 
+  const activeLabels: number[] = [];
   const updateLabelVisibility = () => {
+    activeLabels.length = 0;
     labels.forEach((sp, i) => {
+      const isNeighbor = selected !== null && adj[selected]!.has(i);
       sp.visible = labelVisible(i, {
         dimmed: dimmed(i),
         top,
         selected,
         hover: hoverIdx,
-        isNeighbor: selected !== null && adj[selected]!.has(i),
+        isNeighbor,
       });
-      if (!sp.visible || sp.material.map) return;
+      if (!sp.visible) return;
+      activeLabels.push(i);
+      sp.userData.opacity = selected !== null && i !== selected && i !== hoverIdx && !isNeighbor ? 0.55 : 1;
+      sp.material.opacity = sp.userData.opacity;
+      if (sp.material.map) return;
       const { tex, aspect } = makeLabelTexture(nodes[i]!.title, theme.labelInk, theme.labelStroke);
       sp.material.map = tex;
       sp.material.needsUpdate = true;
@@ -226,6 +233,33 @@
     mesh.instanceMatrix.needsUpdate = true;
   };
 
+  // Sprites face the camera. Project only the active labels, comparing each
+  // with the selected title, not every pair. The panel offset cancels out.
+  const anchor = new THREE.Vector3();
+  const point = new THREE.Vector3();
+  const protectTitle = () => {
+    if (selected === null) return;
+    const title = labels[selected]!;
+    if (!title.visible) return;
+    cam.updateMatrixWorld();
+    anchor.copy(title.position).applyMatrix4(cam.matrixWorldInverse);
+    const focal = (cam.projectionMatrix.elements[5]! * $size.height) / 2;
+    const scale = anchor.z < -cam.near ? focal / -anchor.z : 0;
+    for (const i of activeLabels) {
+      if (i === selected) continue;
+      const sp = labels[i]!;
+      sp.material.opacity = sp.userData.opacity;
+      if (!scale) continue;
+      point.copy(sp.position).applyMatrix4(cam.matrixWorldInverse);
+      if (point.z >= -cam.near) continue;
+      const k = focal / -point.z;
+      const dx = Math.abs(point.x * k - anchor.x * scale) - (sp.scale.x * k + title.scale.x * scale) / 2;
+      const dy = Math.abs(point.y * k - anchor.y * scale) - (sp.scale.y * k + title.scale.y * scale) / 2;
+      // Fade through the last few pixels of clearance instead of popping.
+      sp.material.opacity *= THREE.MathUtils.smoothstep(Math.max(dx, dy), 0, 6);
+    }
+  };
+
   /* --- frame tasks --------------------------------------------------------- */
   // The one per-frame writer: fly tween first, then controls (user input +
   // damping) — the same ordering the old RAF loop used. autoInvalidate
@@ -249,6 +283,7 @@
   useTask(
     () => {
       if (!fitted) return; // first composited frame must be correctly framed
+      protectTitle();
       composer.render();
       frames++;
       if (firstFrame) {
@@ -290,7 +325,7 @@
     theme = viz.theme();
     untrack(() => {
       darkBg = isDarkBg(new THREE.Color(theme.bg));
-      bloom.intensity = darkBg ? 1.95 : 0;
+      bloom.intensity = darkBg ? 1.5 : 0;
       lineMat.blending = darkBg ? THREE.AdditiveBlending : THREE.NormalBlending;
       lineMat.opacity = darkBg ? 0.7 : 1;
       lineMat.needsUpdate = true;
@@ -439,6 +474,9 @@
       },
       get labelTextureCount() {
         return labels.filter((s) => s.material.map).length;
+      },
+      get labelOpacities() {
+        return labels.map((sp) => (sp.visible ? sp.material.opacity : null));
       },
       get visibleLabelCount() {
         return labels.filter((s) => s.visible).length;

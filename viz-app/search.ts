@@ -68,6 +68,21 @@ function concept(n: ConceptNode) {
   const tags = Array.isArray(n.fm.tags) ? n.fm.tags.join(" ") : String(n.fm.tags ?? "");
   return entry("concept", n.id, n.title, n.type, n.body, n.desc, tags, metadata(n.fm));
 }
+function contextExcerpt(text: string, match: number, length: number) {
+  let start = Math.max(0, match - 28);
+  let end = Math.min(text.length, Math.max(start + 125, match + length));
+  // Trim only within the context. A long path may have no spaces at all.
+  if (start && text[start - 1] !== " ") {
+    const gap = text.slice(start, match).indexOf(" ");
+    if (gap >= 0) start += gap + 1;
+  }
+  if (end < text.length && text[end] !== " ") {
+    const gap = text.slice(match + length, end).lastIndexOf(" ");
+    if (gap >= 0) end = match + length + gap;
+  }
+  return (start ? "…" : "") + text.slice(start, end).trim() + (end < text.length ? "…" : "");
+}
+
 export function buildSearch(model: VizModel) {
   const docs = model.nodes.map(concept);
   if (model.root)
@@ -102,11 +117,7 @@ export function buildSearch(model: VizModel) {
       }
       if (rank < 0) continue;
       const text = parts[field]!;
-      const start = Math.max(0, folded[field]!.indexOf(term) - 28);
-      const excerpt =
-        field === 0
-          ? parts[4] || id
-          : (start ? "…" : "") + text.slice(start, start + 125) + (text.length > start + 125 ? "…" : "");
+      const excerpt = field === 0 ? parts[4] || id : contextExcerpt(text, folded[field]!.indexOf(term), term.length);
       if (folded[0] === q) rank = -2;
       else if (folded[0]!.startsWith(q)) rank = -1;
       hits.push({ kind, id, title, type, excerpt, rank });

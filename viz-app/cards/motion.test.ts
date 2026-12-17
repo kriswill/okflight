@@ -258,7 +258,7 @@ describe("scroll", () => {
         const half = Math.abs(start) + (flow === "h" ? first.h : first.w) / 2;
         m.setWindow(half - 5);
         m.scrollBy(lane, 100);
-        expect(m.sample("p0")!.effBand).not.toBe(start);
+        close(m.sample("p0")!.effBand, start - 5);
         m.setWindow(half);
         for (const delta of [0, -1e6, 1e6]) {
           const before = m.sample("c22")!.effBand;
@@ -268,6 +268,40 @@ describe("scroll", () => {
             const card = layout.byId[id]!;
             close(m.sample(id)!.effBand, flow === "h" ? card.y : card.x);
             close(m.sample(id)!.opacity, 1);
+          }
+        }
+      });
+      test(`${flow}/${lane}: fitting second hops stay anchored even inside the edge fade`, () => {
+        for (const compactOuter of [true, false]) {
+          const direct = Array.from({ length: 21 }, (_, i) => ({ id: `p${i}`, kind: "card" as const, twoWay: false }));
+          const linked = Array.from({ length: 7 }, (_, i) => ({ id: `c${i}`, parent: "p10", kind: "card" as const }));
+          const layout = layoutCards(
+            {
+              focusId: "f",
+              root: false,
+              in1: lane === "in" ? direct : [],
+              in2: lane === "in" ? linked : [],
+              out1: lane === "out" ? direct : [],
+              out2: lane === "out" ? linked : [],
+            },
+            { flow, compactOuter },
+          );
+          const m = createCardMotion();
+          m.setLayout(layout, flow);
+          const edge = layout.byId.c0!;
+          const half = Math.abs(flow === "h" ? edge.y : edge.x) + (flow === "h" ? edge.h : edge.w) / 2;
+          m.setWindow(half - 5);
+          m.scrollBy(lane, 100);
+          close(m.sample("c3")!.effBand, -5);
+          m.setWindow(half);
+          for (const delta of [0, -1e6, 1e6]) {
+            m.scrollBy(lane, delta);
+            for (const { id } of linked) {
+              const card = layout.byId[id]!;
+              close(m.sample(id)!.effBand, flow === "h" ? card.y : card.x);
+              close(m.sample(id)!.opacity, 1);
+            }
+            if (delta) expect(Math.sign(m.sample("p10")!.effBand)).toBe(-Math.sign(delta));
           }
         }
       });
@@ -292,6 +326,8 @@ describe("scroll", () => {
         const m = createCardMotion({ reducedMotion: () => false });
         m.setLayout(layout, flow);
         m.setWindow(500);
+        const edge = () => m.window.fadeEnd - (flow === "h" ? directCard.h : directCard.w) / 2;
+        const directCard = layout.byId.p0!;
         const column = (ring: number) => layout.cards.filter((c) => c.lane === lane && c.ring === ring);
         const axis = (c: (typeof layout.cards)[number]) => (flow === "h" ? c.y : c.x);
         const other = layout.cards.find((c) => c.ring === 1 && c.lane !== lane)!;
@@ -300,32 +336,57 @@ describe("scroll", () => {
           const end = (ring: number) => column(ring).sort((a, b) => dir * (axis(b) - axis(a)))[0]!;
           const inner = end(1),
             outer = end(2);
-          m.scrollBy(lane, dir * (Math.abs(axis(inner)) - m.window.fadeStart));
+          m.scrollBy(lane, dir * (Math.abs(axis(inner)) - edge()));
           const stop = m.sample(inner.id)!.effBand;
           const before = m.sample(outer.id)!.effBand;
           m.scrollBy(lane, dir * 100);
           close(m.sample(inner.id)!.effBand, stop);
           close(m.sample(outer.id)!.effBand, before - dir * 100);
           m.scrollBy(lane, dir * 1e6);
-          close(m.sample(inner.id)!.effBand, dir * m.window.fadeStart);
-          close(m.sample(outer.id)!.effBand, dir * m.window.fadeStart);
+          close(m.sample(inner.id)!.effBand, dir * edge());
+          close(m.sample(outer.id)!.effBand, dir * edge());
           close(m.sample(other.id)!.effBand, axis(other));
           expect(m.overflow.some((c) => c.lane === lane && c.dir === dir)).toBe(false);
           m.scrollBy(lane, -dir * 100);
-          close(m.sample(outer.id)!.effBand, dir * (m.window.fadeStart + 100));
+          close(m.sample(outer.id)!.effBand, dir * (edge() + 100));
         }
         m.setWindow(750); // even the 17-card horizontal column still overflows
         const last = column(1).sort((a, b) => axis(a) - axis(b))[0]!;
         const outerEnd = column(2).sort((a, b) => axis(a) - axis(b))[0]!;
-        close(m.sample(last.id)!.effBand, -m.window.fadeStart);
-        close(m.sample(outerEnd.id)!.effBand, -m.window.fadeStart);
-        close(m.scroll[lane], axis(outerEnd) + m.window.fadeStart);
+        close(m.sample(last.id)!.effBand, -edge());
+        close(m.sample(outerEnd.id)!.effBand, -edge());
+        close(m.scroll[lane], axis(outerEnd) + edge());
         const pose = m.pose(last.id)!;
         m.setLayout(layoutCards(cardGraph(model, "f", 1, all)!, { flow }), flow);
         close(m.pose(last.id)!.distanceTo(pose), 0, 1e-6);
       });
     }
   }
+  test("offset secondary cluster uses only its actual excess when parents fit", () => {
+    const layout = layoutCards(
+      {
+        focusId: "f",
+        root: false,
+        in1: Array.from({ length: 5 }, (_, i) => ({ id: `p${i}`, kind: "card", twoWay: false })),
+        in2: Array.from({ length: 14 }, (_, i) => ({ id: `c${i}`, kind: "card", parent: "p0" })),
+        out1: [],
+        out2: [],
+      },
+      { flow: "h", compactOuter: true },
+    );
+    const m = createCardMotion();
+    m.setLayout(layout, "h");
+    m.setWindow(441);
+    close(m.scrollLimit("in"), 0);
+    close(m.sample("c0")!.effBand, 416);
+    close(m.sample("c13")!.effBand, -416);
+    m.setWindow(426);
+    for (const dir of [1, -1]) {
+      m.scrollBy("in", dir * 1e5);
+      close(m.scroll.in, dir * 8);
+      close(m.sample(dir > 0 ? "c0" : "c13")!.opacity, 1);
+    }
+  });
   test("a centered outer ring that fits stays visible while the inner ring scrolls", () => {
     const layout = layoutCards(
       {

@@ -26,19 +26,21 @@ describe("graph motion", () => {
     expect(m.flyFrom).toBeNull();
   });
 
-  test("flyTo unsettles; the tween eases out and lands exactly", () => {
+  test("flyTo unsettles; the tween eases in and out and lands exactly", () => {
     const m = createGraphMotion();
     m.flyTo(v(0, 0, 0), v(0, 0, 0), v(100, 0, 0), v(10, 0, 0));
     expect(m.settled).toBe(false);
     const pos = v(0, 0, 0);
     const tgt = v(0, 0, 0);
-    // Half the duration: t=0.5, easeOutCubic → 1-(0.5)^3 = 0.875
-    expect(m.step(416.5, pos, tgt)).toBe(true);
-    expect(pos.x).toBeCloseTo(87.5, 3);
-    expect(tgt.x).toBeCloseTo(8.75, 3);
-    expect(m.settled).toBe(false);
-    // The rest of the duration completes and settles on the exact target.
-    m.step(416.5, pos, tgt);
+    // Equal time slices travel less at both ends than in the middle.
+    const quarter = 833 / 4;
+    for (const progress of [0.15625, 0.5, 0.84375]) {
+      expect(m.step(quarter, pos, tgt)).toBe(true);
+      expect(pos.x).toBeCloseTo(100 * progress, 3);
+      expect(tgt.x).toBeCloseTo(10 * progress, 3);
+      expect(m.settled).toBe(false);
+    }
+    m.step(quarter, pos, tgt);
     expect(pos.x).toBe(100);
     expect(tgt.x).toBe(10);
     expect(m.settled).toBe(true);

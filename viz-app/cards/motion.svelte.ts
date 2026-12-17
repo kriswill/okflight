@@ -127,7 +127,8 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
   // One cursor per side, but each ring stops at its own first and last card.
   // Ring 2 is parent-anchored, so its two ends need not be symmetric.
   const range = () => ({ min: 0, max: 0 });
-  const sideRanges = () => ({ cursor: range(), 1: range(), 2: range(), firstFits: true });
+  const ringRange = () => ({ ...range(), fits: true, offset: 0, lo: Infinity, hi: -Infinity });
+  const sideRanges = () => ({ cursor: range(), 1: ringRange(), 2: ringRange() });
   const limits = { in: sideRanges(), out: sideRanges() };
   const clamp = (value: number, bounds: ReturnType<typeof range>) => Math.max(bounds.min, Math.min(bounds.max, value));
   // Visible-window fade ramp along the band axis. Defaults to the reference
@@ -151,14 +152,21 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
   /** Map a sample's flat coords through scroll + cylinder + window fade. */
   const reproject = (s: CardSample, fromFade?: number, progress = 1) => {
     const band = bandOf(s.flatX, s.flatY);
-    const sc = s.lane === "focus" || s.ring === 0 ? 0 : clamp(scroll[s.lane], limits[s.lane][s.ring]);
-    const eff = band - sc;
+    const ring = s.lane === "focus" || s.ring === 0 ? null : limits[s.lane][s.ring];
+    const sc = ring && s.lane !== "focus" ? clamp(scroll[s.lane], ring) : 0;
+    const eff = band - sc - (ring?.offset ?? 0) * progress;
     const p = cylPose(eff, crossOf(s.flatX, s.flatY), s.lift, flow);
     s.pos = p.pos;
     s.quat = p.quat;
     s.effBand = eff;
-    const centered = s.ring === 1 && s.lane !== "focus" && limits[s.lane].firstFits;
-    const fade = centered ? 1 : arcFade(eff, fadeStart, fadeEnd);
+    // Ease the fade out as the last card reaches its stop, rather than
+    // scrolling a whole fade ramp past the actual end of the band.
+    let fade = 1;
+    if (ring && !ring.fits) {
+      const remaining = eff < 0 ? sc - ring.min : ring.max - sc;
+      const half = (flow === "v" ? s.w : s.h) / 2;
+      fade = arcFade(eff, Math.max(fadeStart, fadeEnd - half - remaining), fadeEnd);
+    }
     s.opacity = s.baseOpacity * (fromFade === undefined ? fade : fromFade + (fade - fromFade) * progress);
     s.scale = arcScale(eff, fadeEnd);
   };
@@ -175,13 +183,22 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
         if (c.lane !== side || c.ring === 0) continue;
         const bounds = bands[c.ring];
         const band = bandOf(c.x, c.y);
-        // The fade ramp starts well before the viewport edge. A complete
-        // first row/column can fit inside that ramp without needing to scroll.
-        if (c.ring === 1 && Math.abs(band) + (flow === "v" ? c.w : c.h) / 2 > availableHalf) bands.firstFits = false;
-        bounds.min = Math.min(bounds.min, band + fadeStart);
-        bounds.max = Math.max(bounds.max, band - fadeStart);
+        const half = (flow === "v" ? c.w : c.h) / 2;
+        bounds.lo = Math.min(bounds.lo, band - half);
+        bounds.hi = Math.max(bounds.hi, band + half);
       }
-      if (bands.firstFits) bands[1] = range();
+      for (const ring of [bands[1], bands[2]]) {
+        if (ring.lo >= -availableHalf && ring.hi <= availableHalf) continue;
+        // When parents are stationary, don't charge their children's
+        // off-center placement against the scroll budget.
+        if (ring === bands[2] && bands[1].fits) {
+          ring.offset = (ring.lo + ring.hi) / 2;
+          if ((ring.hi - ring.lo) / 2 <= availableHalf) continue;
+        }
+        ring.fits = false;
+        ring.min = Math.min(0, ring.lo - ring.offset + fadeEnd);
+        ring.max = Math.max(0, ring.hi - ring.offset - fadeEnd);
+      }
       bands.cursor.min = Math.min(bands[1].min, bands[2].min);
       bands.cursor.max = Math.max(bands[1].max, bands[2].max);
       limits[side] = bands;
@@ -379,7 +396,7 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
     const counts = { in: { neg: 0, pos: 0 }, out: { neg: 0, pos: 0 } };
     for (const s of samples.values()) {
       if (s.lane !== "in" && s.lane !== "out") continue;
-      if (s.ring === 1 && limits[s.lane].firstFits) continue;
+      if (s.ring !== 0 && limits[s.lane][s.ring].fits) continue;
       if (s.effBand >= fadeEnd - 1e-6) counts[s.lane].pos++;
       else if (s.effBand <= -(fadeEnd - 1e-6)) counts[s.lane].neg++;
     }

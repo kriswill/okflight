@@ -104,13 +104,14 @@ describe("paintEdgeColors", () => {
     near(ca, 0.28, 0, 0);
     near(cb, 0, 0.28, 0);
   });
-  test("dark: selection asserts active edges (0.75×) and mutes the rest (0.04×)", () => {
+  test("dark: selection asserts active edges (0.75×) and mutes the rest (0.03×)", () => {
     const [ca, cb] = pair();
     paintEdgeColors(ca, cb, { dim: false, active: true, hasSelection: true }, dark);
     near(ca, 0.75, 0, 0);
     const [cc, cd] = pair();
     paintEdgeColors(cc, cd, { dim: true, active: false, hasSelection: true }, dark);
-    near(cc, 0.04, 0, 0);
+    near(cc, 0.03, 0, 0);
+    near(cd, 0, 0.03, 0);
   });
   test("dark: dimmed without selection sits at 0.08×", () => {
     const [ca, cb] = pair();
@@ -124,6 +125,9 @@ describe("paintEdgeColors", () => {
     near(ca, 0.42, 0.42, 0.42);
     const cc = c(0, 0, 0);
     paintEdgeColors(cc, c(0, 0, 0), { dim: true, active: false, hasSelection: true }, light);
-    near(cc, 0.8, 0.8, 0.8);
+    near(cc, 0.85, 0.85, 0.85);
+    const direct = c(0, 0, 0);
+    paintEdgeColors(direct, c(0, 0, 0), { dim: false, active: true, hasSelection: true }, light);
+    near(direct, 0.08, 0.08, 0.08);
   });
 });

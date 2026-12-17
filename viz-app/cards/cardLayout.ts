@@ -11,8 +11,8 @@ import { arrowHead, edgeSlot, elbowPath, sideSlot, type Head, type Pt } from "./
 // World units ≈ CSS px at ortho zoom 1 (the camera auto-fits via fitZoom).
 export const CARD_W = 180;
 export const CARD_H = 64;
-export const FOCUS_W = 230;
-export const FOCUS_H = 96;
+export const FOCUS_W = 252;
+export const FOCUS_H = 106;
 // Wide enough that dome tilt foreshortening never makes neighbors read as
 // touching (28 looked cramped once cards curled onto the sphere).
 export const GAP_X = 52;

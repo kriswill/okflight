@@ -290,9 +290,15 @@
     background: var(--surface-1);
     scroll-padding-top: 3.5rem;
     border-left: 1px solid var(--grid);
-    padding: 0 1.125rem 1.125rem;
+    --reader-gutter: 1.125rem;
+    padding: 0 var(--reader-gutter) 1.125rem;
     overflow-y: auto;
     z-index: 2;
+  }
+  @media (min-width: 1180px) {
+    #panel {
+      --reader-gutter: 1.5rem;
+    }
   }
   .resizer {
     position: absolute;
@@ -315,8 +321,8 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    margin: 0 -1.125rem 0.75rem;
-    padding: 0.625rem 1.125rem;
+    margin: 0 calc(-1 * var(--reader-gutter)) 0.75rem;
+    padding: 0.625rem var(--reader-gutter);
     background: var(--surface-1);
     border-bottom: 1px solid var(--grid);
   }
@@ -581,12 +587,12 @@
   /* A rendered markdown document's leading heading acts as the panel title. */
   #body-md.md-doc :global(h3:first-child) {
     color: var(--ink-1);
-    font-size: var(--text-lg);
+    font-size: 1.25rem;
     margin: 0 0 8px;
   }
   #body-md :global(h3) {
     color: var(--ink-1);
-    font-size: var(--text-title);
+    font-size: var(--text-xl);
     font-weight: 650;
     line-height: 1.35;
     margin: 1.45em 0 0.55em;
@@ -605,7 +611,7 @@
     padding-left: 20px;
   }
   #body-md :global(li) {
-    margin-bottom: 5px;
+    margin-bottom: 0.5rem;
   }
   #body-md :global(li::marker) {
     color: var(--ink-muted);

@@ -138,7 +138,7 @@ try {
   check("resident labels: exactly the top-28 by degree", p.visibleLabelCount === 28, `got ${p.visibleLabelCount}`);
   check("only resident labels allocate textures at startup", p.labelTextureCount === p.visibleLabelCount);
   check("sidebar-only view shift recenters left of center", p.viewOffsetX === -140, `got ${p.viewOffsetX}`);
-  check("bloom follows the theme", p.bloomIntensity === (p.darkBg ? 1.95 : 0));
+  check("bloom follows the theme", p.bloomIntensity === (p.darkBg ? 1.5 : 0));
   const startDark = p.darkBg;
 
   console.log("2. select flies: eased convergence, panel view shift, hero framing");
@@ -216,11 +216,11 @@ try {
     p.visibleLabelTextures.some((id, i) => id && beforeInk[i] && id !== beforeInk[i]),
   );
   check("darkBg flips with the theme", p.darkBg === !startDark);
-  check("bloom follows: 1.95 dark, 0 light", p.bloomIntensity === (p.darkBg ? 1.95 : 0));
+  check("bloom follows: 1.5 dark, 0 light", p.bloomIntensity === (p.darkBg ? 1.5 : 0));
   await page.click("#theme-toggle");
   await settle(page);
   p = await probe(page);
-  check("flip back restores", p.darkBg === startDark && p.bloomIntensity === (startDark ? 1.95 : 0));
+  check("flip back restores", p.darkBg === startDark && p.bloomIntensity === (startDark ? 1.5 : 0));
 
   console.log("5. hide-type dims nodes and their labels");
   await page.evaluate(() => {

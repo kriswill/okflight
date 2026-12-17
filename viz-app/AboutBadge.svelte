@@ -40,6 +40,8 @@
     align-items: center;
     gap: 8px;
     height: 36px;
+    /* Stage reserves 220px: 144 badge + 36 toggle + 32 insets + 8 gap. */
+    max-width: 144px;
     padding: 0 14px 0 8px;
     border: 1px solid var(--grid);
     border-radius: 18px;
@@ -76,6 +78,9 @@
     border-color: var(--ink-1);
   }
   .brand {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-weight: 500;
   }
 </style>

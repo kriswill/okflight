@@ -3,6 +3,7 @@
   import AboutBadge from "./AboutBadge.svelte";
   import DetailPanel from "./DetailPanel.svelte";
   import type { VizState } from "./state.svelte";
+  import { SIDEBAR_W } from "./gl/viewShift";
   import ThemeToggle from "./ThemeToggle.svelte";
   import Tooltip from "./Tooltip.svelte";
 
@@ -22,6 +23,13 @@
   // so width-derived state (panel width in DetailPanel, the theme toggle's
   // offset) re-reads it. The GL stage sizes itself off the canvas instead.
   let resizeSeq = $state(0);
+  // Leave room for both bottom controls between the sidebar and panel.
+  const inlineTheme = $derived.by(() => {
+    void resizeSeq;
+    if (!el || (viz.sel.kind === "none" && !viz.cardsIndexDoc)) return false;
+    const width = el.clientWidth;
+    return width - SIDEBAR_W - viz.panelPx(width) < 220;
+  });
 </script>
 
 <svelte:window onresize={() => resizeSeq++} />
@@ -31,8 +39,8 @@
     <div id="gl-host"><GL {viz} {onSceneReady} {onFirstFrame} /></div>
   {/if}
   <Tooltip {viz} />
-  <DetailPanel {viz} stageEl={el} {resizeSeq} />
-  <ThemeToggle {viz} stageEl={el} {resizeSeq} />
+  <DetailPanel {viz} stageEl={el} {resizeSeq} {inlineTheme} />
+  {#if !inlineTheme}<ThemeToggle {viz} stageEl={el} {resizeSeq} />{/if}
   <AboutBadge {viz} />
 </main>
 

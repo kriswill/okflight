@@ -6,8 +6,9 @@
     stageEl: HTMLElement | null;
     /** Bumped by Stage on window resize — clientWidth reads are not reactive. */
     resizeSeq?: number;
+    inline?: boolean;
   }
-  const { viz, stageEl, resizeSeq = 0 }: Props = $props();
+  const { viz, stageEl, resizeSeq = 0, inline = false }: Props = $props();
 
   const isDark = $derived(viz.themeIndex === 1);
   const label = $derived(isDark ? "Switch to light theme" : "Switch to dark theme");
@@ -15,7 +16,7 @@
   // rather than the stage's, which the panel covers once it's open.
   const rightPx = $derived.by(() => {
     void resizeSeq;
-    if (viz.sel.kind === "none" || !stageEl) return 16;
+    if (!stageEl || (viz.sel.kind === "none" && !viz.cardsIndexDoc)) return 16;
     return viz.panelPx(stageEl.clientWidth) + 16;
   });
 </script>
@@ -26,7 +27,8 @@
   type="button"
   aria-label={label}
   title={label}
-  style:right={rightPx + "px"}
+  class:inline
+  style:right={inline ? undefined : rightPx + "px"}
   onclick={() => viz.setTheme(isDark ? 0 : 1)}>{isDark ? "☀" : "☾"}</button
 >
 
@@ -48,6 +50,13 @@
     line-height: 1;
     cursor: pointer;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  }
+  .theme-toggle.inline {
+    position: static;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    box-shadow: none;
   }
   .theme-toggle:hover,
   .theme-toggle:focus-visible {

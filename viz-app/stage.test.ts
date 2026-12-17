@@ -58,6 +58,19 @@ describe("Stage chrome", () => {
     expect(document.getElementById("panel")).toBeNull();
   });
 
+  test("theme toggle clears the cards index panel until dismissed", () => {
+    const root = { title: "KB", desc: "", body: "# KB", links: [] };
+    mountStage(createVizState(buildModel({ nodes: [], edges: [], root })));
+    Object.defineProperty(document.getElementById("stage")!, "clientWidth", { value: 1000 });
+    window.dispatchEvent(new Event("resize"));
+    flushSync();
+    const btn = document.getElementById("theme-toggle")!;
+    expect(btn.style.right).toBe("476px");
+    document.querySelector<HTMLButtonElement>("#panel .close")!.click();
+    flushSync();
+    expect(btn.style.right).toBe("16px");
+  });
+
   test("theme toggle button hugs the panel's left edge when open", () => {
     const { state } = mountStage();
     const stage = document.getElementById("stage")!;

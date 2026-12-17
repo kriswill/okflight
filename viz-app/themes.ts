@@ -1,4 +1,4 @@
-// Theme stops: light and dark. Each stop is a complete CSS custom-property
+// Theme stops: light and dark. Each stop is a complete CSS property
 // set applied inline on :root — inline wins over the prefers-color-scheme
 // media block in the shell, so a chosen theme overrides the OS scheme. The
 // shell's :root light/dark blocks (the un-picked defaults) are generated
@@ -48,6 +48,7 @@ const CURATED_THEMES: ThemeDef[] = [
     name: "light",
     gen: { l: 0.55, c: 0.13 },
     vars: {
+      "color-scheme": "light",
       "--surface-1": "#faf9f4",
       "--page": "#f3f2ec",
       "--ink-1": "#0b0b0b",
@@ -78,6 +79,7 @@ const CURATED_THEMES: ThemeDef[] = [
     name: "dark",
     gen: { l: 0.6, c: 0.13 },
     vars: {
+      "color-scheme": "dark",
       "--surface-1": "#1a1a19",
       "--page": "#0d0d0d",
       "--ink-1": "#ffffff",

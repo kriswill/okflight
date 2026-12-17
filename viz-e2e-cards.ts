@@ -617,6 +617,38 @@ try {
   check("cards handle removed", (await okf(page, "window.__okf.cards ?? null")) === null);
   check("graph renders through its composer", (await okf(page, "window.__okf.graph.renderPath")) === "composer");
 
+  console.log("9. compact panels leave the theme control clickable");
+  for (const width of [720, 800, 940]) {
+    await page.goto("about:blank");
+    await page.setViewport({ width, height: 800 });
+    await page.goto("file://" + HTML + "#b/notes");
+    await page.waitForSelector("#panel", { timeout: 5000 });
+    await page.waitForSelector(width < 940 ? "#panel .bar #theme-toggle" : "#stage > #theme-toggle", { timeout: 5000 });
+    if (width === 940) {
+      await page.$eval("#about-badge .brand", (brand) => (brand.textContent = "W".repeat(30)));
+      check(
+        "long custom badge stays clear of the theme toggle",
+        await page.evaluate(
+          () =>
+            document.querySelector("#about-badge")!.getBoundingClientRect().right <
+            document.querySelector("#theme-toggle")!.getBoundingClientRect().left,
+        ),
+      );
+    }
+    const theme = await page.$eval("#theme-toggle", (b) => b.getAttribute("aria-label"));
+    await page.click("#theme-toggle");
+    check(
+      `theme toggles with panel open at ${width}px`,
+      (await page.$eval("#theme-toggle", (b) => b.getAttribute("aria-label"))) !== theme,
+    );
+    await page.click("#panel .close");
+    check(`panel dismissed at ${width}px`, (await page.$("#panel")) === null);
+    await page.click("#stage > #theme-toggle");
+    check(
+      `theme toggles after dismissal at ${width}px`,
+      (await page.$eval("#theme-toggle", (b) => b.getAttribute("aria-label"))) === theme,
+    );
+  }
   check("no page errors", pageErrors.length === 0, pageErrors.join("; "));
 } finally {
   await browser.close();

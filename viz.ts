@@ -659,7 +659,7 @@ const sectionBytes: BuildStats["bytes"] = {
   appCss: Buffer.byteLength(appCss),
 };
 
-/** :root custom-property block for a named theme stop, from the app's THEMES. */
+/** :root CSS declaration block for a named theme stop, from the app's THEMES. */
 const themeCss = (name: string) =>
   Object.entries(THEMES.find((t) => t.name === name)!.vars)
     .map(([k, v]) => `${k}: ${v};`)

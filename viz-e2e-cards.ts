@@ -75,6 +75,11 @@ try {
   await page.goto("file://" + HTML);
   await waitInteractive(page);
   check("view is cards", (await okf(page, "window.__okf.view")) === "cards");
+  check("no graph textures on cards startup", (await okf(page, "window.__okf.graph.labelTextureCount")) === 0);
+  check(
+    "scene anchors stay off the canvas child list",
+    await page.evaluate(() => !!document.querySelector("#gl-host canvas > div[hidden]")),
+  );
   check("flow is horizontal", (await okf(page, "window.__okf.flow")) === "h");
   check("bare hash on load (all defaults)", await page.evaluate(() => location.hash === ""));
   check(

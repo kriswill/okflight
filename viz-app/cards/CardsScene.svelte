@@ -104,11 +104,11 @@
     else if (Math.abs(s.effBand) > motion.window.fadeEnd * FACE_RELEASE) refs.wantFace(false);
   };
 
-  const applyArrow = (a: ArrowState, refs: ArrowRefs, rebuildTube: boolean) => {
+  const applyArrow = (a: ArrowState, refs: ArrowRefs) => {
     // Invisible arrows (both ends outside the window, or fully faded) get
     // no geometry work at all: a hub's hundreds of hidden connectors would
     // otherwise rebuild a TubeGeometry each per frame. Every path that can
-    // change visibility re-applies with rebuildTube, so a connector
+    // change visibility produces fresh samples, so a connector
     // scrolling into view rebuilds on that same frame.
     const visible = a.opacity > 0.004;
     refs.tubeMesh.visible = visible;
@@ -116,7 +116,7 @@
     if (refs.tailMesh) refs.tailMesh.visible = visible;
     if (refs.haloMesh) refs.haloMesh.visible = visible;
     if (!visible) return;
-    if (rebuildTube) {
+    {
       const curve = new THREE.CatmullRomCurve3(a.path);
       // Same CPU gradient array for tube and halo (separate GL buffers).
       const grad = tubeGradient(refs.from, refs.to, TUBULAR, RADIAL);
@@ -154,12 +154,18 @@
     cam.updateProjectionMatrix();
   };
 
-  const applyFrame = (forceArrows = false) => {
-    const rebuildTubes = forceArrows || !motion.settled;
+  // Motion replaces the sample array whenever paths change. Camera-only
+  // easing must not rebuild every connector's tube and halo each frame.
+  let lastArrows: ArrowState[] | undefined;
+  const applyFrame = () => {
     for (const [id, refs] of cardRefs) applyCard(id, refs);
-    for (const a of motion.arrowStates()) {
-      const refs = arrowRefs.get(a.key);
-      if (refs) applyArrow(a, refs, rebuildTubes);
+    const arrows = motion.arrowStates();
+    if (arrows !== lastArrows) {
+      lastArrows = arrows;
+      for (const a of arrows) {
+        const refs = arrowRefs.get(a.key);
+        if (refs) applyArrow(a, refs);
+      }
     }
     applyCamera();
   };
@@ -175,7 +181,7 @@
   const registerArrow = (key: string, refs: ArrowRefs) => {
     arrowRefs.set(key, refs);
     const a = motion.arrowStates().find((s) => s.key === key);
-    if (a) applyArrow(a, refs, true);
+    if (a) applyArrow(a, refs);
     invalidate();
     return () => {
       refs.tubeMesh.geometry?.dispose();
@@ -188,7 +194,7 @@
     const refs = arrowRefs.get(key);
     const a = motion.arrowStates().find((s) => s.key === key);
     if (refs && a) {
-      applyArrow(a, refs, true);
+      applyArrow(a, refs);
       invalidate();
     }
   };
@@ -207,7 +213,7 @@
     motion.setLayout(layout, viz.cardFlow);
     if (motion.settled) {
       // Snap paths (first mount, reduced motion, no-op relayout): apply once.
-      applyFrame(true);
+      applyFrame();
       invalidate();
     }
   });
@@ -229,7 +235,7 @@
     motion.setViewTargets(fit.zoom, cxTarget, cyTarget);
     motion.setWindow(halfBandTarget);
     if (motion.settled) {
-      applyFrame(true);
+      applyFrame();
       invalidate();
     }
   });
@@ -369,7 +375,7 @@
           const zoom = cam?.zoom ?? 1;
           const worldD = motion.flow === "v" ? (e.clientX - last.x) / zoom : -(e.clientY - last.y) / zoom;
           motion.scrollBy(dragSide, -worldD);
-          applyFrame(true);
+          applyFrame();
           invalidate();
         }
         last = { x: e.clientX, y: e.clientY };
@@ -401,7 +407,7 @@
       const chip = pickChip(e);
       if (chip) {
         motion.scrollBy(chip.lane, chip.dir * motion.window.fadeEnd);
-        applyFrame(true);
+        applyFrame();
         invalidate();
         return;
       }
@@ -432,7 +438,7 @@
       // naturally in vertical flow.
       const raw = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
       motion.scrollBy(side, raw / zoom);
-      applyFrame(true);
+      applyFrame();
       invalidate();
     };
     el.addEventListener("pointerdown", down);
@@ -469,7 +475,7 @@
       },
       scrollBy: (side: "in" | "out", d: number) => {
         motion.scrollBy(side, d);
-        applyFrame(true);
+        applyFrame();
         invalidate();
       },
       get overflow() {

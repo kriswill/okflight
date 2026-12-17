@@ -105,8 +105,9 @@ const sameLayout = (a: CardLayout, b: CardLayout) =>
 export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
   const reduced = opts?.reducedMotion ?? defaultReducedMotion;
 
-  let renderList = $state<RenderEntry[]>([]);
-  let arrowList = $state<{ key: string; fromId: string; toId: string; dir: "in" | "out"; twoWay: boolean }[]>([]);
+  // Both lists are replaced wholesale; avoid proxying every entry.
+  let renderList = $state.raw<RenderEntry[]>([]);
+  let arrowList = $state.raw<{ key: string; fromId: string; toId: string; dir: "in" | "out"; twoWay: boolean }[]>([]);
   let settled = $state(true);
   /** Band-edge overflow indicators — cleared while a transition is in
    *  flight (mid-flight counts would lie), recomputed at settle/scroll. */
@@ -410,16 +411,16 @@ export function createCardMotion(opts?: { reducedMotion?: () => boolean }) {
         s.h = track.h;
         reproject(s);
       }
-      computeArrows(e);
       if (t >= 1) {
         for (const track of spec.tracks) if (track.kind === "exit") samples.delete(track.id);
         renderList = renderList.filter((r) => !r.exiting);
         arrowTracks = arrowTracks.filter((a) => a.kind !== "exit");
-        arrowList = arrowList.filter((a) => arrowTracks.some((tr) => tr.key === a.key));
+        const live = new Set(arrowTracks.map((tr) => tr.key));
+        arrowList = arrowList.filter((a) => live.has(a.key));
         spec = null;
-        computeArrows(1);
         computeOverflow();
       }
+      computeArrows(e);
     }
     if (viewTarget && !viewAtTarget()) {
       const k = 1 - Math.exp(-dtMs / VIEW_TAU_MS);

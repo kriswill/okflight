@@ -50,6 +50,7 @@ interface Probe {
   darkBg: boolean;
   bloomIntensity: number;
   visibleLabelCount: number;
+  labelTextureCount: number;
   dimmedCount: number;
   viewOffsetX: number;
   flying: boolean;
@@ -72,6 +73,7 @@ const probe = (page: Page): Promise<Probe> =>
         darkBg: p.darkBg,
         bloomIntensity: p.bloomIntensity,
         visibleLabelCount: p.visibleLabelCount,
+        labelTextureCount: p.labelTextureCount,
         dimmedCount: p.dimmedCount,
         viewOffsetX: p.viewOffsetX,
         flying: p.flying,
@@ -132,6 +134,7 @@ try {
   let p = await probe(page);
   check("no selection, nothing dimmed, not flying", p.selected === null && p.dimmedCount === 0 && p.flying === false);
   check("resident labels: exactly the top-28 by degree", p.visibleLabelCount === 28, `got ${p.visibleLabelCount}`);
+  check("only resident labels allocate textures at startup", p.labelTextureCount === p.visibleLabelCount);
   check("sidebar-only view shift recenters left of center", p.viewOffsetX === -130, `got ${p.viewOffsetX}`);
   check("bloom follows the theme", p.bloomIntensity === (p.darkBg ? 1.95 : 0));
   const startDark = p.darkBg;
@@ -196,6 +199,7 @@ try {
   await page.click("#theme-toggle");
   await settle(page);
   p = await probe(page);
+  check("theme change rebuilds only visible textures", p.labelTextureCount === p.visibleLabelCount);
   check("darkBg flips with the theme", p.darkBg === !startDark);
   check("bloom follows: 1.95 dark, 0 light", p.bloomIntensity === (p.darkBg ? 1.95 : 0));
   await page.click("#theme-toggle");

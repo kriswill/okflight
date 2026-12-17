@@ -445,6 +445,13 @@
       .example-intro li::marker {
         color: var(--aqua);
       }
+      #dotfiles details {
+        margin-top: 0.75rem;
+      }
+      #dotfiles summary {
+        color: var(--accent);
+        cursor: pointer;
+      }
       figure {
         margin: 0.6rem 0 0;
       }
@@ -635,10 +642,23 @@
               alt="Open the dotfiles bundle. The cards view connects the repository index to decisions, hosts, modules, packages and playbooks."
           /></a>
           <figcaption class="hint">
-            336 concepts and 1,585 links in this snapshot.
+            336 concepts and 1,600 links in this snapshot.
             <a href="https://kris.net/dotfiles/">Open the live bundle ↗</a>
           </figcaption>
         </figure>
+        <details>
+          <summary>Preview the same bundle as a 3D graph</summary>
+          <figure>
+            <a href="https://kris.net/dotfiles/#?view=graph"
+              ><img
+                src="dotfiles-graph.webp"
+                width="1720"
+                height="1010"
+                loading="lazy"
+                alt="Open the 3D graph of the dotfiles bundle. Colored links connect modules, packages and hosts."
+            /></a>
+          </figure>
+        </details>
       </section>
       <section id="install">
         <h2>Install</h2>
@@ -662,10 +682,10 @@ okf version</code></pre>
           </div>
         </div>
         <p class="hint">
-          The <a href="https://www.npmjs.com/package/@kriswill/okflight">npm</a> and
-          <a href="https://flakehub.com/flake/kriswill/okflight">FlakeHub</a> release 0.5.0 targets OKF v0.2. The demo
-          uses OKF v0.3 from <a href="https://github.com/kriswill/okflight/tree/main">main</a>. The walkthrough works
-          with both.
+          Check your <a href="https://www.npmjs.com/package/@kriswill/okflight">npm</a> or
+          <a href="https://flakehub.com/flake/kriswill/okflight">FlakeHub</a> installation with
+          <code>okf version</code>. OKFlight 0.6.x targets OKF v0.3. Version 0.5.0 targets OKF v0.2. The walkthrough
+          works with both.
         </p>
       </section>
       <section id="start">

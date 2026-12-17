@@ -499,6 +499,14 @@
       get faceCount() {
         return [...cardRefs.values()].filter((r) => r.hasFace()).length;
       },
+      /** Actual local mesh sizes, before the shared hover and aperture scale. */
+      solidSize: (id: string) => {
+        const refs = cardRefs.get(id);
+        if (!refs?.boxMesh.visible || !refs.group.visible) return null;
+        const face = refs.faceMesh.scale;
+        const box = refs.boxMesh.scale;
+        return { face: [face.x, face.y], backing: [box.x, box.y] };
+      },
       pose: (id: string) => {
         const p = motion.pose(id);
         return p ? { x: p.x, y: p.y, z: p.z } : null;

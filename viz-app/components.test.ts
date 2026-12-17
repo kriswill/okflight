@@ -1131,3 +1131,24 @@ test("reader folds metadata, omits only repeated introductions and keeps bodyles
   expect(details().open).toBe(true);
   expect(details().textContent).toContain("Only description.");
 });
+
+test("file search shows escaped source as literal text, without highlighter wrappers or link attributes", () => {
+  const html =
+    'before <span class="tok-s">&lt;em&gt;needle&lt;/em&gt; &amp;lt;</span> <a href="https://example.org" target="_blank" rel="noopener">example</a> after';
+  const viz = createVizState(
+    buildModel({
+      nodes: [],
+      edges: [],
+      files: { "sample.txt": { html, size: 50, lines: 1, date: "", lang: "text", refs: [] } },
+    }),
+  );
+  viz.query = "needle";
+  mountC(Sidebar, { viz });
+  const excerpt = document.querySelector("#results button div")!;
+  expect(excerpt.textContent).toBe("before <em>needle</em> &lt; example after");
+  expect(excerpt.querySelector("em, a, span")).toBeNull();
+  expect(excerpt.querySelector("mark")?.textContent).toBe("needle");
+  viz.query = "noopener";
+  flushSync();
+  expect(viz.searchHits).toHaveLength(0);
+});

@@ -27,8 +27,13 @@ function metadata(fm: Record<string, unknown>) {
   return parts.join(" ");
 }
 function fileText(html: string) {
-  return html
-    .replace(/<[^>]*>/g, "")
+  // viz.ts highlight() escapes source text and attribute values, so raw
+  // angle brackets delimit only its generated span and link wrappers.
+  // Collect text runs before decoding, exactly once. The result is plain
+  // text for Svelte interpolation, never HTML for insertion.
+  let text = "";
+  for (const run of html.matchAll(/(?:^|>)([^<]+)/g)) text += run[1];
+  return text
     .replaceAll("&lt;", "<")
     .replaceAll("&gt;", ">")
     .replaceAll("&quot;", '"')

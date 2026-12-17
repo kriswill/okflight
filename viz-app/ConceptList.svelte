@@ -37,7 +37,7 @@
       <svg class="stem" aria-hidden="true">
         <!-- Paint the continuation first so the sibling elbow stays on top. -->
         {#if next}<line x1="2" y1="0" x2="2" y2="100%" stroke={viz.colorOf(next.node.type)} />{/if}
-        {#if index === 0}<line x1="2" y1="-1rem" x2="2" y2="0" stroke="var(--dot)" />{/if}
+        {#if index === 0}<rect class="trunk" x="1.25" width="1.5" fill="var(--dot)" />{/if}
         <path d="M2 0 Q2 6 8 6 H10" stroke="var(--dot)" />
       </svg>
     {/if}
@@ -73,13 +73,22 @@
     /* Each elbow ends 6px below its origin, at the center of the label. */
     font-size: var(--text-md);
     line-height: calc(18 / 14);
-    --row-middle: calc(0.5lh + 7px);
+    --row-pad: 7px;
+    --row-middle: calc(0.5lh + var(--row-pad));
     --indent: 14px;
+  }
+  @media (max-width: 600px) {
+    #list a {
+      min-height: 44px;
+    }
+    #list {
+      --row-pad: max(13px, 22px - 0.5lh);
+    }
   }
   #list a {
     display: block;
     position: relative;
-    padding: 7px 4px 7px 19px;
+    padding: var(--row-pad) 4px var(--row-pad) 19px;
     border-radius: 5px;
     color: var(--ink-2);
     text-decoration: none;
@@ -126,6 +135,12 @@
     pointer-events: none;
     fill: none;
     stroke-width: 1.5px;
+  }
+  .trunk {
+    /* One row back, less the 6px elbow and the parent dot's 4px radius. */
+    --reach: calc(2 * var(--row-middle) - 10px);
+    y: calc(-1 * var(--reach));
+    height: var(--reach);
   }
   .tree-divider {
     border-top: 1px solid var(--grid);

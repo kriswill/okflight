@@ -27,7 +27,7 @@ export interface ViewFilters {
   facets: Record<string, string>;
   /** Stage rendering format; "cards" (the default) never encodes. */
   view: "graph" | "cards";
-  /** Cards-view flow orientation; "auto" denotes an omitted parameter (horizontal default). */
+  /** Cards-view flow orientation; "auto" denotes an omitted parameter (initial viewport default). */
   flow: "v" | "h" | "auto";
 }
 

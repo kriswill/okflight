@@ -162,7 +162,15 @@
     {/if}
   </div>
 </div>
-<svelte:window onkeydown={(e) => e.key === "Escape" && onClose()} />
+<svelte:window
+  onkeydown={(e) => {
+    if (e.key === "Escape") {
+      // Keep the enclosing phone settings sheet open.
+      e.preventDefault();
+      onClose();
+    }
+  }}
+/>
 
 <style>
   .overlay {

@@ -1,5 +1,7 @@
 <script lang="ts">
   import ConceptList from "./ConceptList.svelte";
+  import PhoneSettings from "./PhoneSettings.svelte";
+  import PhoneFilters from "./PhoneFilters.svelte";
   import Legend from "./Legend.svelte";
   import Search from "./Search.svelte";
   import Results from "./Results.svelte";
@@ -9,52 +11,65 @@
   const active = $derived(viz.hidden.size + Object.values(viz.facetSel).filter((s) => s !== "all").length);
   let scroller = $state<HTMLElement>();
   $effect(() => {
-    void viz.query;
-    if (scroller) scroller.scrollTop = 0;
+    const query = viz.query.trim();
+    const saved = viz.searchPosition;
+    if (saved.query !== query) {
+      saved.query = query;
+      saved.top = 0;
+    }
+    if (scroller) scroller.scrollTop = saved.top;
   });
 </script>
 
 <aside id="side" aria-label="Explore">
   <div class="top">
-    <h1 title={viz.model.displayName}>{viz.model.displayName}</h1>
-    <div id="counts"
-      >{viz.model.nodes.length} concepts <span>·</span> {viz.model.edges.length.toLocaleString()} links</div
-    >
-    <Search {viz} />
-    <div class="actions">
-      <button
-        class="filters"
-        class:active={filters || active > 0}
-        aria-expanded={filters}
-        onclick={() => (filters = !filters)}
-      >
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          stroke-linejoin="round"
-          stroke-width="1.5"
-          aria-hidden="true"><path d="M1.5 3h13L9.5 8.5V13l-3 1V8.5Z" /></svg
+    <div class:phone-heading={viz.phone}
+      ><div>
+        <h1 title={viz.model.displayName}>{viz.model.displayName}</h1>
+        <div id="counts"
+          >{viz.model.nodes.length} concepts <span>·</span> {viz.model.edges.length.toLocaleString()} links</div
         >
-        Filters{#if active}<b>{active}</b>{/if}<svg
-          width="12"
-          height="12"
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          aria-hidden="true"><path d={filters ? "M3 10l5-5 5 5" : "M3 6l5 5 5-5"} /></svg
-        ></button
-      >
-      {#if active}<button class="reset" onclick={() => viz.resetFilters()}>Reset</button>{/if}
-      <small aria-live="polite"
-        >{viz.query.trim() ? `${viz.searchHits.length} results` : `${viz.visibleSorted.length} shown`}</small
-      >
-    </div>
+      </div>{#if viz.phone}<PhoneSettings {viz} />{/if}</div
+    >
+    {#if viz.phone}
+      <PhoneFilters {viz} />
+    {:else}
+      <Search {viz} />
+      <div class="actions">
+        <button
+          class="filters"
+          class:active={filters || active > 0}
+          aria-expanded={filters}
+          onclick={() => (filters = !filters)}
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-linejoin="round"
+            stroke-width="1.5"
+            aria-hidden="true"><path d="M1.5 3h13L9.5 8.5V13l-3 1V8.5Z" /></svg
+          >
+          Filters{#if active}<b>{active}</b>{/if}<svg
+            width="12"
+            height="12"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"><path d={filters ? "M3 10l5-5 5 5" : "M3 6l5 5 5-5"} /></svg
+          ></button
+        >
+        {#if active}<button class="reset" onclick={() => viz.resetFilters()}>Reset</button>{/if}
+        <small aria-live="polite"
+          >{viz.query.trim() ? `${viz.searchHits.length} results` : `${viz.visibleSorted.length} shown`}</small
+        >
+      </div>
+    {/if}
   </div>
-  {#if filters}
+  {#if filters && !viz.phone}
     <section id="filters" aria-label="Filter concepts">
       {#each viz.model.facets as facet (facet.name)}
         <label
@@ -69,7 +84,13 @@
       <Legend {viz} />
     </section>
   {/if}
-  <div class="scroll" bind:this={scroller}>
+  <div
+    class="scroll"
+    bind:this={scroller}
+    onscroll={(e) => {
+      if (viz.searchPosition.query) viz.searchPosition.top = e.currentTarget.scrollTop;
+    }}
+  >
     {#if viz.query.trim()}<Results {viz} />{:else}<ConceptList {viz} />{/if}
   </div>
 </aside>
@@ -91,6 +112,11 @@
   .top {
     flex: none;
     padding: 1rem 0.875rem 0.375rem;
+  }
+  .phone-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 46px;
+    gap: 8px;
   }
   h1 {
     font-size: var(--text-base);
@@ -182,6 +208,13 @@
     #side {
       width: min(340px, 100%);
       box-shadow: 6px 0 22px #0002;
+    }
+  }
+  @media (max-width: 600px) {
+    #side {
+      width: 100%;
+      border-right: 0;
+      box-shadow: none;
     }
   }
 </style>

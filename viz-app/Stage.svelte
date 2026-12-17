@@ -25,7 +25,7 @@
   // Leave room for both bottom controls between the sidebar and panel.
   const inlineTheme = $derived.by(() => {
     void resizeSeq;
-    if (!el || !viz.panelOpen) return false;
+    if (viz.phone || !el || !viz.panelOpen) return false;
     const width = el.clientWidth;
     return width - viz.leftInset - viz.panelPx(width) < 220;
   });
@@ -41,7 +41,7 @@
   <div style:display={viz.panelOpen ? "contents" : "none"}
     ><DetailPanel {viz} stageEl={el} {resizeSeq} {inlineTheme} /></div
   >
-  {#if !viz.maximized}
+  {#if !viz.maximized && !viz.phone}
     {#if !inlineTheme}<ThemeToggle {viz} stageEl={el} {resizeSeq} />{/if}
     <div
       style:display={viz.narrow && (viz.sideOpen || viz.panelOpen) ? "none" : "contents"}

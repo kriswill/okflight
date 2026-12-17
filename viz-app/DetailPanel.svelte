@@ -75,6 +75,7 @@
   function onClick(e: MouseEvent) {
     const t = e.target as Element;
     if (t.closest(".close")) {
+      if (viz.phone) return viz.returnFromReader();
       // Closing a panel is a dismissal, not a navigation — the cards focus
       // must not change under the user: the index panel hides in place, and
       // a file/dir panel over a bundle focus falls back to that bundle.
@@ -187,7 +188,19 @@
         <span class="crumb">{filePath.split("/").pop()}</span>
       {/if}
       {#if inlineTheme}<ThemeToggle {viz} {stageEl} inline />{/if}
-      <button class="close" aria-label="Close">×</button>
+      <button class="close" aria-label={viz.phone ? "Back" : "Close"}
+        >{#if viz.phone}<svg
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7" /></svg
+          >{:else}×{/if}</button
+      >
     </header>
     {#if viz.selectedConcept}
       {@const n = viz.selectedConcept}
@@ -294,6 +307,15 @@
     padding: 0 var(--reader-gutter) 1.125rem;
     overflow-y: auto;
     z-index: 2;
+  }
+  @media (max-width: 600px) {
+    #panel {
+      width: 100%;
+      border-left: 0;
+    }
+    .resizer {
+      display: none;
+    }
   }
   @media (min-width: 1180px) {
     #panel {
@@ -732,5 +754,12 @@
   }
   .src :global(.tok-n) {
     color: var(--tok-n);
+  }
+  @media (max-width: 600px) {
+    .bar .close {
+      order: -1;
+      margin-right: 0;
+      margin-left: -12px;
+    }
   }
 </style>

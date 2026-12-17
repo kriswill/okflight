@@ -121,8 +121,13 @@ export const THEMES: ThemeDef[] = CURATED_THEMES.map((t) => ({ ...t, vars: exten
 /** Index the toggle rests at when the user hasn't picked a theme. */
 export const defaultThemeIndex = (dark: boolean) => (dark ? 1 : 0);
 
-export function applyThemeVars(i: number) {
+export function applyThemeVars(i: number | null) {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
-  for (const [k, v] of Object.entries(THEMES[i]!.vars)) root.style.setProperty(k, v);
+  if (i === null) {
+    // Let the shell's prefers-color-scheme rules take over again.
+    for (const k of Object.keys(THEMES[0]!.vars)) root.style.removeProperty(k);
+  } else {
+    for (const [k, v] of Object.entries(THEMES[i]!.vars)) root.style.setProperty(k, v);
+  }
 }

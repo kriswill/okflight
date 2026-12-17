@@ -47,8 +47,8 @@ export function createVizState(model: VizModel) {
   // sphere graph. Filter-class state (rides the hash as `view=graph`),
   // independent of selection so it survives select/clear cycles.
   let viewMode = $state<"graph" | "cards">("cards");
-  // Cards-view flow orientation: "h" = left-right (default), "v" = top-down.
-  // Preserve an omitted direction in shared links without rotating the scene on resize.
+  // Choose once on load. Resizing or changing panels must not rotate the cards.
+  const initialFlow = typeof window !== "undefined" && window.innerWidth <= 600 ? "v" : "h";
   let flowParam = $state<"v" | "h" | "auto">("auto");
   const savedHop = typeof localStorage === "undefined" ? null : localStorage.getItem(SECOND_HOP_KEY);
   let secondHop = $state<SecondHop>(savedHop === "labels" || savedHop === "compact" ? savedHop : "auto");
@@ -67,12 +67,10 @@ export function createVizState(model: VizModel) {
   // Theme toggle: an explicit pick is persisted and overrides the OS scheme
   // (inline :root vars beat the media block); otherwise follow the scheme.
   const storedTheme = typeof localStorage === "undefined" ? null : localStorage.getItem(THEME_KEY);
-  const initialTheme =
-    storedTheme != null && +storedTheme >= 0 && +storedTheme < THEMES.length
-      ? +storedTheme
-      : defaultThemeIndex(initialDark);
-  let themeIndex = $state(initialTheme);
-  if (storedTheme != null) applyThemeVars(initialTheme);
+  const initialChoice = storedTheme !== null && THEMES[+storedTheme] ? +storedTheme : null;
+  let themeChoice = $state<number | null>(initialChoice);
+  const themeIndex = $derived(themeChoice ?? defaultThemeIndex(dark));
+  if (initialChoice !== null) applyThemeVars(initialChoice);
 
   const search = $derived(buildSearch(model));
   const hits = $derived(query.trim() ? search(query) : []);
@@ -107,15 +105,16 @@ export function createVizState(model: VizModel) {
 
   // AND across facets; a facet with no selection ("all") or where this
   // concept is unresolved never restricts visibility.
-  const facetOk = (n: ConceptNode) =>
+  const facetOk = (n: ConceptNode, facets = facetSel) =>
     model.facets.every((f) => {
-      const want = facetSel[f.name];
+      const want = facets[f.name];
       if (!want || want === "all") return true;
       const v = model.facetById[f.name]?.[n.id];
       return v === undefined || v === want;
     });
-  const visible = (n: ConceptNode) =>
-    !hidden.has(n.type) && (!match || match(n)) && (!neighborIds || neighborIds.has(n.id)) && facetOk(n);
+  const passes = (n: ConceptNode, excluded: ReadonlySet<string>, facets: Record<string, string>) =>
+    !excluded.has(n.type) && (!neighborIds || neighborIds.has(n.id)) && facetOk(n, facets);
+  const visible = (n: ConceptNode) => (!match || match(n)) && passes(n, hidden, facetSel);
   const visibleSorted = $derived(model.nodes.filter(visible).sort((a, b) => a.title.localeCompare(b.title)));
   // Search hits suppressed by type toggles, surfaced in the list so a hidden
   // type never silently swallows a match.
@@ -171,9 +170,10 @@ export function createVizState(model: VizModel) {
   const leftInset = $derived(sideOpen && !narrow ? SIDEBAR_W : 0);
   const horizontalRoom = 820;
   const panelPx = (width: number) => {
+    if (width <= 600) return width;
     // Widen only into spare room, leaving space for the cards.
     const available = width - leftInset - horizontalRoom;
-    const preferred = Math.min(520, Math.max(460, available), width * 0.85);
+    const preferred = Math.min(520, Math.max(460, available));
     return Math.min(panelW || preferred, width * 0.92);
   };
   const rightInset = $derived(panelOpen && !narrow ? panelPx(viewport.width) : 0);
@@ -189,7 +189,9 @@ export function createVizState(model: VizModel) {
     explorer = v;
     if (v && singlePanel) reader = false;
   }
+  let readerOrigin: "explorer" | "cards" | "graph" = "cards";
   function showReader(v: boolean) {
+    if (v && !panelOpen) readerOrigin = sideOpen ? "explorer" : viewMode;
     wide = false;
     reader = v;
     if (v) {
@@ -197,11 +199,24 @@ export function createVizState(model: VizModel) {
       if (singlePanel) explorer = false;
     }
   }
-  const searchHits = $derived(
-    hits.filter((h) =>
-      h.kind === "concept" ? !hidden.has(h.type) && facetOk(model.byId[h.id]!) : !hidden.size && !facetActive,
-    ),
-  );
+  const filteredHits = (excluded: ReadonlySet<string>, facets: Record<string, string>) => {
+    const unrestricted = !excluded.size && !Object.values(facets).some((v) => v !== "all");
+    return hits.filter((h) =>
+      h.kind === "concept" ? !excluded.has(h.type) && facetOk(model.byId[h.id]!, facets) : unrestricted,
+    );
+  };
+  const searchHits = $derived(filteredHits(hidden, facetSel));
+  function applyFilters(hiddenTypes: string[], facets: Record<string, string>) {
+    const want = new Set(hiddenTypes);
+    for (const t of [...hidden]) if (!want.has(t)) hidden.delete(t);
+    for (const t of want) hidden.add(t);
+    facetSel = Object.fromEntries(
+      model.facets.map((f) => {
+        const v = facets[f.name];
+        return [f.name, v && f.values.includes(v) ? v : "all"];
+      }),
+    );
+  }
   return {
     model,
     get sideOpen() {
@@ -212,6 +227,9 @@ export function createVizState(model: VizModel) {
     },
     get maximized() {
       return wide;
+    },
+    get phone() {
+      return viewport.width <= 600;
     },
     get narrow() {
       return narrow;
@@ -243,13 +261,21 @@ export function createVizState(model: VizModel) {
         explorer = null;
         reader = null;
       }
+      if (width <= 600) wide = false;
       viewport = { width, height };
     },
     showExplorer,
     showReader,
-    maximize() {
-      wide = !wide;
+    returnFromReader() {
+      showReader(false);
+      if (readerOrigin === "explorer") showExplorer(true);
+      else if (viewMode !== readerOrigin) this.setViewMode(readerOrigin);
     },
+    maximize() {
+      if (viewport.width > 600) wide = !wide;
+    },
+    // Keep the last results position across sidebar unmounts, not reloads.
+    searchPosition: { query: "", top: 0 },
     get searchHits() {
       return searchHits;
     },
@@ -266,6 +292,13 @@ export function createVizState(model: VizModel) {
         this.clearSelection();
       }
       showReader(true);
+    },
+    applyFilters,
+    previewCount(hiddenTypes: string[], facets: Record<string, string>) {
+      const excluded = new Set(hiddenTypes);
+      return query.trim()
+        ? filteredHits(excluded, facets).length
+        : model.nodes.filter((n) => passes(n, excluded, facets)).length;
     },
     resetFilters() {
       hidden.clear();
@@ -383,19 +416,11 @@ export function createVizState(model: VizModel) {
       view: "graph" | "cards" = "cards",
       flow: "v" | "h" | "auto" = "auto",
     ) {
-      const want = new Set(hiddenTypes);
-      for (const t of [...hidden]) if (!want.has(t)) hidden.delete(t);
-      for (const t of want) hidden.add(t);
+      applyFilters(hiddenTypes, sel);
       query = q;
       isolateDepth = view === "cards" && isolate === 0 ? 2 : isolate;
       viewMode = view;
       flowParam = flow;
-      facetSel = Object.fromEntries(
-        model.facets.map((f) => {
-          const v = sel[f.name];
-          return [f.name, v && f.values.includes(v) ? v : "all"];
-        }),
-      );
     },
     get hiddenMatchCount() {
       return hiddenMatchCount;
@@ -432,7 +457,7 @@ export function createVizState(model: VizModel) {
       return flowParam;
     },
     get cardFlow() {
-      return flowParam === "auto" ? "h" : flowParam;
+      return flowParam === "auto" ? initialFlow : flowParam;
     },
     setCardFlow(f: "v" | "h") {
       if (f === "v" || f === "h") flowParam = f;
@@ -509,19 +534,21 @@ export function createVizState(model: VizModel) {
     get themeIndex() {
       return themeIndex;
     },
-    setTheme(i: number) {
-      if (i < 0 || i >= THEMES.length) return;
-      themeIndex = i;
+    get themeChoice() {
+      return themeChoice;
+    },
+    setTheme(i: number | null) {
+      if (i !== null && !THEMES[i]) return;
+      themeChoice = i;
       applyThemeVars(i);
-      if (typeof localStorage !== "undefined") localStorage.setItem(THEME_KEY, String(i));
+      if (typeof localStorage !== "undefined") {
+        if (i === null) localStorage.removeItem(THEME_KEY);
+        else localStorage.setItem(THEME_KEY, String(i));
+      }
       repaintNow();
     },
-    /** OS scheme flip: move the toggle only while the user hasn't picked. */
     systemSchemeChanged(isDark: boolean) {
       dark = isDark;
-      if (typeof localStorage === "undefined" || localStorage.getItem(THEME_KEY) == null) {
-        themeIndex = defaultThemeIndex(isDark);
-      }
       repaintNow();
     },
     colorOf(t: string) {

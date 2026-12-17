@@ -69,4 +69,23 @@
     border-radius: 4px;
     font: var(--text-xs)/1.5 monospace;
   }
+  @media (max-width: 600px) {
+    .find {
+      position: relative;
+      padding: 0;
+    }
+    .find svg {
+      position: absolute;
+      left: 10px;
+      pointer-events: none;
+    }
+    #q {
+      min-height: 44px;
+      padding: 0 10px 0 34px;
+      font-size: max(16px, 1rem);
+    }
+    kbd {
+      display: none;
+    }
+  }
 </style>

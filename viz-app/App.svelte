@@ -137,7 +137,18 @@
 <svelte:window onhashchange={applyHash} onpopstate={applyHash} />
 
 <WorkspaceBar {viz} />
-<div class="workspace" style:--toolbar-h={viz.maximized ? "0px" : "52px"}>
+<div
+  class="workspace"
+  class:phone={viz.phone && !viz.maximized}
+  style:--toolbar-h={viz.maximized || viz.phone ? "0px" : "52px"}
+>
   {#if viz.sideOpen}<Sidebar {viz} />{/if}
   <Stage {viz} {gl} {onSceneReady} {onFirstFrame} />
 </div>
+
+<style>
+  .workspace.phone {
+    position: absolute;
+    inset: 0 0 calc(60px + env(safe-area-inset-bottom, 0px));
+  }
+</style>

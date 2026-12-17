@@ -44,7 +44,6 @@ describe("Stage chrome", () => {
     expect(document.getElementById("panel")).toBeNull();
     state.selectConcept("a");
     flushSync();
-    // default: min(460, 85% of stage)
     expect((document.getElementById("panel") as HTMLElement).style.width).toBe("460px");
     state.setPanelW(555);
     flushSync();
@@ -52,7 +51,7 @@ describe("Stage chrome", () => {
     Object.defineProperty(stage, "clientWidth", { value: 400, configurable: true });
     window.dispatchEvent(new Event("resize"));
     flushSync();
-    expect((document.getElementById("panel") as HTMLElement).style.width).toBe("368px"); // min(555, 92% of 400)
+    expect((document.getElementById("panel") as HTMLElement).style.width).toBe("400px"); // phone overlay ignores saved width
     state.clearSelection();
     flushSync();
     expect(document.getElementById("panel")).toBeNull();

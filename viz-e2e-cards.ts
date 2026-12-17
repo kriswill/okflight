@@ -654,7 +654,7 @@ try {
   check("graph renders through its composer", (await okf(page, "window.__okf.graph.renderPath")) === "composer");
 
   console.log("9. compact panels leave the theme control clickable");
-  for (const width of [600, 720, 800, 940]) {
+  for (const width of [390, 600, 720, 800, 940]) {
     await page.goto("about:blank");
     await page.setViewport({ width, height: 800 });
     await page.goto("file://" + HTML + "#b/notes");
@@ -665,33 +665,147 @@ try {
     );
     await page.click("#reader");
     await page.waitForSelector("#panel", { visible: true, timeout: 5000 });
-    check(`reader has the narrow workspace to itself at ${width}px`, !(await page.$("#side")));
-    await page.waitForSelector(width < 680 ? "#panel .bar #theme-toggle" : "#stage > #theme-toggle", { timeout: 5000 });
-    if (width === 940) {
-      await page.$eval("#about-badge .brand", (brand) => (brand.textContent = "W".repeat(30)));
+    if (width <= 600) {
       check(
-        "long custom badge stays clear of the theme toggle",
-        await page.evaluate(
-          () =>
-            document.querySelector("#about-badge")!.getBoundingClientRect().right <
-            document.querySelector("#theme-toggle")!.getBoundingClientRect().left,
+        `phone reader fills ${width}px without a resize handle`,
+        await page.$eval(
+          "#panel",
+          (el) =>
+            el.getBoundingClientRect().width === innerWidth &&
+            el.querySelector(".resizer")!.getClientRects().length === 0,
         ),
       );
     }
-    const theme = await page.$eval("#theme-toggle", (b) => b.getAttribute("aria-label"));
-    await page.click("#theme-toggle");
-    check(
-      `theme toggles with panel open at ${width}px`,
-      (await page.$eval("#theme-toggle", (b) => b.getAttribute("aria-label"))) !== theme,
-    );
+    check(`reader has the narrow workspace to itself at ${width}px`, !(await page.$("#side")));
+    let theme: string | null = null;
+    if (width <= 600) {
+      check(
+        `phone reader has no floating settings at ${width}px`,
+        !(await page.$("#theme-toggle,#about-badge,#settings")),
+      );
+    } else {
+      await page.waitForSelector(width < 680 ? "#panel .bar #theme-toggle" : "#stage > #theme-toggle", {
+        timeout: 5000,
+      });
+      if (width === 940) {
+        await page.$eval("#about-badge .brand", (brand) => (brand.textContent = "W".repeat(30)));
+        check(
+          "long custom badge stays clear of the theme toggle",
+          await page.evaluate(
+            () =>
+              document.querySelector("#about-badge")!.getBoundingClientRect().right <
+              document.querySelector("#theme-toggle")!.getBoundingClientRect().left,
+          ),
+        );
+      }
+      theme = await page.$eval("#theme-toggle", (b) => b.getAttribute("aria-label"));
+      await page.click("#theme-toggle");
+      check(
+        `theme toggles with panel open at ${width}px`,
+        (await page.$eval("#theme-toggle", (b) => b.getAttribute("aria-label"))) !== theme,
+      );
+    }
     await page.click("#panel .close");
-    check(`panel dismissed at ${width}px`, (await page.$("#panel")) === null);
+    check(
+      `panel dismissed at ${width}px`,
+      await page.evaluate(() => !document.querySelector("#panel")?.getClientRects().length),
+    );
+    if (width <= 600) {
+      // A bundle index has a flat explorer; select a linked document to exercise the stems.
+      await page.evaluate(() => {
+        location.hash = "#c/hub";
+      });
+      await page.click("#explorer");
+      await page.waitForSelector("#list .stem path", { timeout: 5000 });
+      check(
+        `phone explorer fills ${width}px`,
+        await page.$eval("#side", (el) => el.getBoundingClientRect().width === innerWidth),
+      );
+      check(
+        `phone tree rows are at least 44px at ${width}px`,
+        await page.$eval("#list a", (el) => el.getBoundingClientRect().height >= 44),
+      );
+      check(
+        `first-child stems reach the parent dot at ${width}px`,
+        await page.evaluate(() => {
+          const trunks = [...document.querySelectorAll("#list .stem .trunk")];
+          return (
+            trunks.length > 0 &&
+            trunks.every((trunk) => {
+              const dot = trunk
+                .closest(".kids")!
+                .previousElementSibling!.querySelector(".dot")!
+                .getBoundingClientRect();
+              const line = trunk.getBoundingClientRect();
+              return (
+                Math.abs(line.top - dot.bottom) < 0.5 &&
+                Math.abs(line.left + line.width / 2 - dot.left - dot.width / 2) < 0.5
+              );
+            })
+          );
+        }),
+      );
+      await page.click("#settings");
+      await page.click(".appearance button:last-child");
+      check(
+        `phone settings apply dark at ${width}px`,
+        await page.evaluate(() => document.documentElement.style.colorScheme === "dark"),
+      );
+      await page.click(".appearance button:first-child");
+      check(
+        `System releases the theme override at ${width}px`,
+        await page.evaluate(
+          () => !document.documentElement.style.colorScheme && localStorage.getItem("okfVizTheme") === null,
+        ),
+      );
+      await page.click("dialog[open] .action");
+      await page.click("#cards-tab");
+      check(
+        `phone layout controls are directly available at ${width}px`,
+        await page.evaluate(
+          () =>
+            document.querySelectorAll(".layout-icons button").length === 7 &&
+            !document.querySelector("#maximize, #restore, #viewtoggle"),
+        ),
+      );
+
+      check(
+        `phone returns to cards at ${width}px`,
+        await page.$eval("#cards-tab", (el) => el.getAttribute("aria-pressed") === "true"),
+      );
+      check(
+        `phone canvas has no floating settings at ${width}px`,
+        !(await page.$("#theme-toggle,#about-badge,#settings")),
+      );
+      continue;
+    }
     await page.click("#stage > #theme-toggle");
     check(
       `theme toggles after dismissal at ${width}px`,
       (await page.$eval("#theme-toggle", (b) => b.getAttribute("aria-label"))) === theme,
     );
   }
+  await page.goto("about:blank");
+  await page.setViewport({ width: 390, height: 844 });
+  await page.goto("file://" + HTML + "#c/hub");
+  await waitInteractive(page);
+  await settleMotion(page);
+  const vertical = async () => (await layout(page))!.cards.some((c) => c.ring === 1 && Math.abs(c.y) === 180);
+  check(
+    "phone opens in vertical flow without rewriting the link",
+    (await vertical()) && (await page.evaluate(() => location.hash === "#c/hub")),
+  );
+  await page.setViewport({ width: 844, height: 390 });
+  await settleMotion(page);
+  check("rotation preserves the initial phone direction", await vertical());
+  await page.setViewport({ width: 390, height: 844 });
+  await page.click('[aria-label="Left to right"]');
+  await settleMotion(page);
+  await page.reload();
+  await waitInteractive(page);
+  await settleMotion(page);
+  check("explicit horizontal phone link wins over the phone default", await horizontal());
+
   console.log("10. viewer typography respects the browser's default font size");
   const cdp = await page.createCDPSession();
   await page.setViewport({ width: 1400, height: 900 });

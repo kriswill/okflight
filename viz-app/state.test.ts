@@ -630,10 +630,14 @@ describe("facet lenses", () => {
 });
 
 describe("panel width", () => {
-  test("compact readers keep the 460px or 85% default", () => {
+  test("phones use the full width without changing desktop reader preferences", () => {
     const s = createVizState(model());
     expect(s.panelPx(1000)).toBe(460);
-    expect(s.panelPx(400)).toBe(340);
+    expect(s.panelPx(601)).toBe(460);
+    expect(s.panelPx(600)).toBe(600);
+    s.setPanelW(555);
+    expect(s.panelPx(390)).toBe(390);
+    expect(s.panelPx(1000)).toBe(555);
   });
 
   test("a wider reader uses spare canvas space without turning horizontal cards vertical", () => {
@@ -754,6 +758,20 @@ describe("theme toggle", () => {
     const s = createVizState(model());
     expect(s.themeIndex).toBe(1);
     expect(rootVar("--page")).toBe("#0f1013"); // dark
+  });
+
+  test("System drops the saved override and follows future scheme changes", () => {
+    const s = createVizState(model());
+    s.systemSchemeChanged(true);
+    s.setTheme(0);
+    s.setTheme(null);
+    expect(s.themeChoice).toBeNull();
+    expect(localStorage.getItem("okfVizTheme")).toBeNull();
+    expect(rootVar("--page")).toBe("");
+    expect(rootVar("color-scheme")).toBe("");
+    expect(s.themeIndex).toBe(1);
+    s.systemSchemeChanged(false);
+    expect(s.themeIndex).toBe(0);
   });
 
   test("OS scheme flip moves the toggle only while unpicked", () => {

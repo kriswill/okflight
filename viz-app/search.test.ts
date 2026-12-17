@@ -15,7 +15,14 @@ const find = buildSearch(
     root: { title: "KB", body: "Library root", desc: "", links: [] },
     bundles: { notes: { title: "Notes", body: "Catalogue", desc: "", links: [] } },
     files: {
-      "src/lib.ts": { html: "<span>some &amp; code</span>", size: 40, lines: 1, date: "", lang: "ts", refs: [] },
+      "src/lib.ts": {
+        html: '<span class="tok-c">some &amp; <a href="https://example.org">code</a></span><span class="tok-s">[a-z]+</span> &lt;tail&gt;',
+        size: 40,
+        lines: 1,
+        date: "",
+        lang: "ts",
+        refs: [],
+      },
     },
   }),
 );
@@ -32,5 +39,7 @@ test("indices and embedded files are searchable without matching highlighting ma
   expect(find("library")[0]!.id).toBe("");
   expect(find("catalogue")[0]!.id).toBe("notes");
   expect(find("some & code")[0]!.id).toBe("src/lib.ts");
+  expect(find("[a-z]+")[0]!.excerpt).toBe("some & code[a-z]+ <tail>");
   expect(find("span")).toEqual([]);
+  expect(find("example.org")).toEqual([]);
 });

@@ -32,7 +32,18 @@ function fileText(html: string) {
   // Collect text runs before decoding, exactly once. The result is plain
   // text for Svelte interpolation, never HTML for insertion.
   let text = "";
-  for (const run of html.matchAll(/(?:^|>)([^<]+)/g)) text += run[1];
+  let start = 0;
+  while (start < html.length) {
+    const open = html.indexOf("<", start);
+    if (open === -1) {
+      text += html.slice(start);
+      break;
+    }
+    text += html.slice(start, open);
+    const close = html.indexOf(">", open + 1);
+    if (close === -1) break;
+    start = close + 1;
+  }
   return text
     .replaceAll("&lt;", "<")
     .replaceAll("&gt;", ">")

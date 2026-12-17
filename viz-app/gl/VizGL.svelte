@@ -37,7 +37,7 @@
       : viz.cardsBundle
         ? bundleCardGraph(viz.model, viz.cardsBundle, viz.cardsDepth, viz.visible)
         : rootCardGraph(viz.model, viz.visible, viz.cardsDepth);
-    return g ? layoutCards(g, { flow: viz.cardFlow }) : null;
+    return g ? layoutCards(g, { flow: viz.layoutFlow }) : null;
   });
 </script>
 

@@ -28,7 +28,7 @@
   import { isDarkBg, paintEdgeColors, paintNodeColor, selRel } from "../graph/palette";
   import type { VizState } from "../state.svelte";
   import { ndc as toNdc, pressTracker } from "./pointer";
-  import { SIDEBAR_W, viewOffsetX } from "./viewShift";
+  import { viewOffsetX } from "./viewShift";
 
   interface Props {
     viz: VizState;
@@ -327,8 +327,7 @@
     const { width, height } = $size;
     void $dpr;
     if (!width || !height) return;
-    const open = viz.sel.kind !== "none";
-    shiftPx = viewOffsetX(SIDEBAR_W, open ? viz.panelPx(width) : 0);
+    shiftPx = viewOffsetX(viz.leftInset, viz.rightInset);
     cam.aspect = width / height;
     if (shiftPx !== 0) cam.setViewOffset(width, height, shiftPx, 0, width, height);
     else cam.clearViewOffset();

@@ -34,7 +34,7 @@ describe("encodeHash", () => {
 // navigation, so it rides in the selection segment — Back walks through
 // bundles just like concepts.
 describe("bundle selection", () => {
-  const f = { hidden: [], q: "", isolate: 2 as const, facets: {}, view: "cards" as const, flow: "h" as const };
+  const f = { hidden: [], q: "", isolate: 2 as const, facets: {}, view: "cards" as const, flow: "auto" as const };
 
   test("encodes as b/<path>", () => {
     expect(encodeHash({ kind: "bundle", path: "notes" })).toBe("b/notes");
@@ -79,7 +79,7 @@ describe("encodeViewHash", () => {
     isolate: 0 as const,
     facets: {},
     view: "graph" as const,
-    flow: "h" as const,
+    flow: "auto" as const,
     ...o,
   });
 
@@ -150,7 +150,7 @@ describe("view mode param", () => {
     isolate: 0 as const,
     facets: {},
     view,
-    flow: "h" as const,
+    flow: "auto" as const,
   });
 
   test("view=graph encodes with or without a selection; cards adds nothing", () => {
@@ -171,7 +171,7 @@ describe("view mode param", () => {
           isolate: 1,
           facets: { platform: "macos" },
           view: "graph",
-          flow: "h",
+          flow: "auto",
         },
       }),
     ).toBe("c/wiki/architecture?hide=Decision&q=arch&isolate=1&view=graph&platform=macos");
@@ -186,7 +186,7 @@ describe("view mode param", () => {
   });
 });
 
-// Vertical card flow rides the hash the same way as view=graph.
+// Explicit card flow rides the hash the same way as view=graph.
 describe("flow param", () => {
   const f = (flow: "v" | "h") => ({
     hidden: [],
@@ -197,16 +197,17 @@ describe("flow param", () => {
     flow,
   });
 
-  test("flow=v encodes only when vertical; composes after isolate", () => {
+  test("explicit directions encode; composes after isolate", () => {
     expect(encodeViewHash({ sel: { kind: "none" }, filters: f("v") })).toBe("?flow=v");
-    expect(encodeViewHash({ sel: { kind: "none" }, filters: f("h") })).toBe("");
+    expect(encodeViewHash({ sel: { kind: "none" }, filters: f("h") })).toBe("?flow=h");
     expect(encodeViewHash({ sel: { kind: "none" }, filters: { ...f("v"), isolate: 1 } })).toBe("?isolate=1&flow=v");
   });
 
-  test("round-trips; absent or garbage decode to horizontal", () => {
+  test("round-trips; absent or garbage decode to auto", () => {
     expect(decodeViewHash(encodeViewHash({ sel: { kind: "none" }, filters: f("v") }), model).filters.flow).toBe("v");
-    expect(decodeViewHash("", model).filters.flow).toBe("h");
-    expect(decodeViewHash("?flow=sideways", model).filters.flow).toBe("h");
+    expect(decodeViewHash("?flow=h", model).filters.flow).toBe("h");
+    expect(decodeViewHash("", model).filters.flow).toBe("auto");
+    expect(decodeViewHash("?flow=sideways", model).filters.flow).toBe("auto");
   });
 });
 
@@ -264,10 +265,17 @@ describe("decodeViewHash", () => {
     }
   });
 
-  test("bare selection hashes decode to the defaults: cards, 2 hops, horizontal, every facet 'all'", () => {
+  test("bare selection hashes decode to the defaults: cards, 2 hops, auto, every facet 'all'", () => {
     expect(decodeViewHash("c/wiki/architecture", model)).toEqual({
       sel: { kind: "concept", id: "wiki/architecture" },
-      filters: { hidden: [], q: "", isolate: 2, facets: { platform: "all", status: "all" }, view: "cards", flow: "h" },
+      filters: {
+        hidden: [],
+        q: "",
+        isolate: 2,
+        facets: { platform: "all", status: "all" },
+        view: "cards",
+        flow: "auto",
+      },
     });
   });
 

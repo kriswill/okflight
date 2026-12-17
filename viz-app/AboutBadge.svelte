@@ -34,7 +34,7 @@
     /* Hugs the graph's left edge: the sidebar overlay's width (Sidebar.svelte
        / gl/viewShift.ts' SIDEBAR_W, kept in sync by hand — CSS can't import
        the literal) + the theme toggle's 16px corner inset. */
-    left: calc(260px + 16px);
+    left: calc(var(--side-inset, 260px) + 16px);
     z-index: 1;
     display: flex;
     align-items: center;

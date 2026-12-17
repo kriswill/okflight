@@ -271,6 +271,9 @@ describe("cards view mode", () => {
     expect(viz.cardFlow).toBe("v");
     viz.setCardFlow("h");
     flushSync();
+    expect(location.hash).toBe("#c/wiki/architecture?flow=h");
+    viz.setAutoFlow();
+    flushSync();
     expect(location.hash).toBe("#c/wiki/architecture");
   });
 

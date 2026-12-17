@@ -23,16 +23,27 @@
     onclick={(e) => {
       e.preventDefault();
       viz.selectConcept(n.id, true);
+      if (viz.singlePanel) viz.showReader(true);
     }}><span class="dot"></span>{n.title}</a
   >
 {/snippet}
 
-{#snippet branch(t: ConceptTree)}
+{#snippet branch(t: ConceptTree, parent?: ConceptTree, index = 0)}
   <div class="tnode" style="--dot:{viz.colorOf(t.node.type)}">
+    {#if parent}
+      {@const next = parent.children[index + 1]}
+      <!-- Each child owns the incoming segment and elbow. The next child's
+           color starts at the fork and runs past any expanded descendants. -->
+      <svg class="stem" aria-hidden="true">
+        <!-- Paint the continuation first so the sibling elbow stays on top. -->
+        {#if next}<line x1="2" y1="8" x2="2" y2="100%" stroke={viz.colorOf(next.node.type)} />{/if}
+        <path d={index === 0 ? "M2 -8 V8 Q2 14 8 14 H10" : "M2 0 V8 Q2 14 8 14 H10"} stroke="var(--dot)" />
+      </svg>
+    {/if}
     {@render row(t.node)}
     {#if t.children.length}
       <div class="kids">
-        {#each t.children as c (c.node.id)}{@render branch(c)}{/each}
+        {#each t.children as c, i (c.node.id)}{@render branch(c, t, i)}{/each}
       </div>
     {/if}
   </div>
@@ -58,16 +69,13 @@
   #list {
     border-top: 1px solid var(--grid);
     padding-top: 10px;
-    /* Connector geometry: dot center sits at x=8px (4px link padding + half
-       of the 8px dot) and y=12px (3px padding + half the 18px line box). */
-    --railw: 1.5px;
+    /* Dot centers are (8,14) within each 28px row, independent of font metrics. */
     --indent: 14px;
-    --dotx: 8px;
-    --rowy: 12px;
   }
   #list a {
     display: block;
-    padding: 3px 4px;
+    position: relative;
+    padding: 5px 4px 5px 19px;
     border-radius: 5px;
     color: var(--ink-2);
     text-decoration: none;
@@ -90,12 +98,12 @@
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--ink-1) 40%, transparent);
   }
   .dot {
-    display: inline-block;
+    position: absolute;
+    top: 10px;
+    left: 4px;
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    margin-right: 7px;
-    vertical-align: 1px;
     background: var(--dot);
   }
   .tnode {
@@ -105,42 +113,16 @@
     position: relative;
     padding-left: var(--indent);
   }
-  /* Curved elbow from the rail into this row's dot, in the row's own color.
-     Pseudos live on the wrapper, not the <a>, whose overflow:hidden (for
-     ellipsis) would clip them. */
-  .kids > .tnode::before {
-    content: "";
+  .stem {
     position: absolute;
-    pointer-events: none;
-    left: calc(var(--dotx) - var(--indent));
     top: 0;
-    width: calc(var(--indent) - var(--dotx));
-    height: var(--rowy);
-    border-left: var(--railw) solid var(--dot);
-    border-bottom: var(--railw) solid var(--dot);
-    border-bottom-left-radius: 6px;
-  }
-  /* Rail continuing to later siblings, tinted by the row it passes; spans
-     nested subtrees automatically because the wrapper contains them. */
-  .kids > .tnode:not(:last-child)::after {
-    content: "";
-    position: absolute;
+    left: calc(6px - var(--indent));
+    width: 10px;
+    height: 100%;
+    overflow: visible;
     pointer-events: none;
-    left: calc(var(--dotx) - var(--indent));
-    top: var(--rowy);
-    bottom: 0;
-    border-left: var(--railw) solid color-mix(in srgb, var(--dot) 45%, var(--grid));
-  }
-  /* Stub bridging the parent's dot down to the first child's elbow
-     (inherits the parent wrapper's --dot). */
-  .kids::before {
-    content: "";
-    position: absolute;
-    pointer-events: none;
-    left: var(--dotx);
-    top: -8px;
-    height: 8px;
-    border-left: var(--railw) solid color-mix(in srgb, var(--dot) 45%, var(--grid));
+    fill: none;
+    stroke-width: 1.5px;
   }
   .tree-divider {
     border-top: 1px solid var(--grid);

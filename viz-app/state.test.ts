@@ -800,3 +800,35 @@ describe("view mode", () => {
     expect(s.viewMode).toBe("cards");
   });
 });
+
+test("workspace can maximize, restore, and swap narrow panels without changing focus", () => {
+  const s = createVizState(model());
+  s.selectConcept("b");
+  s.resize(1600, 900);
+  expect(s.leftInset).toBe(260);
+  expect(s.rightInset).toBe(460);
+  s.maximize();
+  expect(s.leftInset + s.rightInset).toBe(0);
+  s.maximize();
+  expect(s.leftInset + s.rightInset).toBe(720);
+  s.resize(980, 800);
+  s.showReader(true);
+  expect(s.sideOpen).toBe(false);
+  expect(s.layoutFlow).toBe("v");
+  s.showExplorer(true);
+  expect(s.panelOpen).toBe(false);
+  s.resize(390, 800);
+  expect(s.sideOpen).toBe(false);
+  expect(s.selectedConcept?.id).toBe("b");
+});
+test("bundle search reaches beyond the isolated graph without changing depth", () => {
+  const s = createVizState(model());
+  s.selectConcept("a");
+  s.setIsolate(1);
+  s.query = "gamma";
+  expect(s.visibleSorted.length).toBe(0);
+  expect(s.searchHits[0]?.id).toBe("c");
+  s.openHit(s.searchHits[0]!);
+  expect(s.selectedConcept?.id).toBe("c");
+  expect(s.isolateDepth).toBe(1);
+});

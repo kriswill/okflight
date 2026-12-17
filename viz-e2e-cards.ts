@@ -71,7 +71,7 @@ try {
   const pageErrors: string[] = [];
   page.on("pageerror", (e) => pageErrors.push(String(e)));
 
-  console.log("1. default load is the cards view (2 hops, horizontal); view=graph opts out");
+  console.log("1. default load is the cards view (2 hops, auto); view=graph opts out");
   await page.goto("file://" + HTML);
   await waitInteractive(page);
   check("view is cards", (await okf(page, "window.__okf.view")) === "cards");
@@ -80,7 +80,28 @@ try {
     "scene anchors stay off the canvas child list",
     await page.evaluate(() => !!document.querySelector("#gl-host canvas > div[hidden]")),
   );
-  check("flow is horizontal", (await okf(page, "window.__okf.flow")) === "h");
+  const autoChecked = () => page.$eval("#viewtoggle input", (el) => (el as HTMLInputElement).checked);
+  const autoVertical = async () => {
+    const outgoing = (await layout(page))!.cards.filter((c) => c.lane === "out" && c.ring === 1);
+    return (await autoChecked()) && outgoing.length > 0 && outgoing.every((c) => c.y === -180);
+  };
+  check("Auto stacks rows when both panels leave 680px", await autoVertical());
+  await page.click("#viewtoggle summary");
+  await page.click("#flow button");
+  await settleMotion(page);
+  await page.reload();
+  await waitInteractive(page);
+  await settleMotion(page);
+  const outgoing = (await layout(page))!.cards.filter((c) => c.lane === "out" && c.ring === 1);
+  check(
+    "explicit horizontal layout survives reload",
+    !(await autoChecked()) && outgoing.length > 0 && outgoing.every((c) => c.x === 320),
+  );
+  await page.evaluate(() => {
+    location.hash = "";
+  });
+  await settleMotion(page);
+  check("returning to a bare hash restores Auto", await autoVertical());
   check("bare hash on load (all defaults)", await page.evaluate(() => location.hash === ""));
   check(
     "hops control offers 2-hop then 1-hop, no off",
@@ -552,10 +573,7 @@ try {
       l.cards.filter((c) => c.lane === "out").every((c) => c.x > 0) &&
       l.byId[l.focusId]!.x === 0,
   );
-  check(
-    "horizontal is the default: flow param drops from the hash",
-    await page.evaluate(() => !location.hash.includes("flow")),
-  );
+  check("manual horizontal mode encodes flow=h", await page.evaluate(() => location.hash.includes("flow=h")));
   await page.evaluate(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (window as any).__okf.setFlow("v");
@@ -630,12 +648,19 @@ try {
   check("graph renders through its composer", (await okf(page, "window.__okf.graph.renderPath")) === "composer");
 
   console.log("9. compact panels leave the theme control clickable");
-  for (const width of [720, 800, 940]) {
+  for (const width of [600, 720, 800, 940]) {
     await page.goto("about:blank");
     await page.setViewport({ width, height: 800 });
     await page.goto("file://" + HTML + "#b/notes");
-    await page.waitForSelector("#panel", { timeout: 5000 });
-    await page.waitForSelector(width < 940 ? "#panel .bar #theme-toggle" : "#stage > #theme-toggle", { timeout: 5000 });
+    await page.waitForSelector("#reader", { timeout: 5000 });
+    check(
+      `reader starts collapsed at ${width}px`,
+      await page.$eval("#reader", (b) => b.getAttribute("aria-expanded") === "false"),
+    );
+    await page.click("#reader");
+    await page.waitForSelector("#panel", { visible: true, timeout: 5000 });
+    check(`reader has the narrow workspace to itself at ${width}px`, !(await page.$("#side")));
+    await page.waitForSelector(width < 680 ? "#panel .bar #theme-toggle" : "#stage > #theme-toggle", { timeout: 5000 });
     if (width === 940) {
       await page.$eval("#about-badge .brand", (brand) => (brand.textContent = "W".repeat(30)));
       check(

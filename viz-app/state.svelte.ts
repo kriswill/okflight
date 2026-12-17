@@ -4,7 +4,8 @@ import { SvelteSet } from "svelte/reactivity";
 import { nameColor } from "./color";
 import { conceptTree, neighborsWithin, treeIds, type ConceptNode, type ConceptTree, type VizModel } from "./data";
 import type { Selection } from "./hash";
-import { list } from "./okf-fields";
+import { buildSearch, type Hit } from "./search";
+import { SIDEBAR_W } from "./gl/viewShift";
 import { applyThemeVars, defaultThemeIndex, SLOT_COUNT, THEMES } from "./themes";
 
 export interface Hover {
@@ -66,13 +67,12 @@ export function createVizState(model: VizModel) {
   );
   if (storedTheme != null) applyThemeVars(themeIndex);
 
+  const search = $derived(buildSearch(model));
+  const hits = $derived(query.trim() ? search(query) : []);
   const match = $derived.by(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return null;
-    return (n: ConceptNode) => {
-      const tags = list(n.fm, "tags")?.join(" ") ?? "";
-      return `${n.title} ${n.id} ${n.desc} ${n.type} ${tags}`.toLowerCase().includes(q);
-    };
+    if (!query.trim()) return null;
+    const ids = new Set(hits.filter((h) => h.kind === "concept").map((h) => h.id));
+    return (n: ConceptNode) => ids.has(n.id);
   });
 
   const computeSlots = () => {
@@ -151,8 +151,110 @@ export function createVizState(model: VizModel) {
     return { tree, rest: visibleSorted.filter((n) => !ids.has(n.id)) };
   });
 
+  // Layout is local UI state: it must not change the shared URL or selection.
+  let viewport = $state({ width: 1440, height: 900 });
+  let explorer = $state<boolean | null>(null);
+  let reader = $state<boolean | null>(null);
+  let wide = $state(false);
+  let autoFlow = $state(true);
+  const narrow = $derived(viewport.width < 900);
+  const singlePanel = $derived(viewport.width < 1180);
+  const hasDoc = $derived(sel.kind !== "none" || !!cardsIndexDoc);
+  const sideOpen = $derived(!wide && (explorer ?? (!narrow && !(singlePanel && reader))));
+  const panelOpen = $derived(!wide && hasDoc && (reader ?? viewport.width >= 1180));
+  const leftInset = $derived(sideOpen && !narrow ? SIDEBAR_W : 0);
+  const panelPx = (width: number) => Math.min(panelW || Math.min(460, width * 0.85), width * 0.92);
+  const rightInset = $derived(panelOpen && !narrow ? panelPx(viewport.width) : 0);
+  const layoutFlow = $derived(
+    autoFlow && viewport.width - leftInset - rightInset < 820 && viewport.height > 450 ? "v" : cardFlow,
+  );
+  function showExplorer(v: boolean) {
+    wide = false;
+    explorer = v;
+    if (v && singlePanel) reader = false;
+  }
+  function showReader(v: boolean) {
+    wide = false;
+    reader = v;
+    if (v) {
+      indexPanelHidden = false;
+      if (singlePanel) explorer = false;
+    }
+  }
+  const searchHits = $derived(
+    hits.filter((h) =>
+      h.kind === "concept" ? !hidden.has(h.type) && facetOk(model.byId[h.id]!) : !hidden.size && !facetActive,
+    ),
+  );
   return {
     model,
+    get sideOpen() {
+      return sideOpen;
+    },
+    get panelOpen() {
+      return panelOpen;
+    },
+    get maximized() {
+      return wide;
+    },
+    get narrow() {
+      return narrow;
+    },
+    get singlePanel() {
+      return singlePanel;
+    },
+    get canRead() {
+      return sel.kind !== "none" || (viewMode === "cards" && !!(cardsBundle || model.root));
+    },
+    get leftInset() {
+      return leftInset;
+    },
+    get rightInset() {
+      return rightInset;
+    },
+    get layoutFlow() {
+      return layoutFlow;
+    },
+    get autoFlow() {
+      return autoFlow;
+    },
+    setAutoFlow() {
+      autoFlow = true;
+      cardFlow = "h";
+    },
+    resize(width: number, height: number) {
+      if (width < 900 !== narrow || width < 1180 !== singlePanel) {
+        explorer = null;
+        reader = null;
+      }
+      viewport = { width, height };
+    },
+    showExplorer,
+    showReader,
+    maximize() {
+      wide = !wide;
+    },
+    get searchHits() {
+      return searchHits;
+    },
+    get excludedHits() {
+      return hits.length - searchHits.length;
+    },
+    openHit(h: Hit) {
+      if (h.kind === "concept") this.selectConcept(h.id);
+      else if (h.kind === "file") this.selectFile(h.id);
+      else if (h.kind === "dir") this.selectDir(h.id);
+      else if (h.id) this.focusBundle(h.id);
+      else {
+        this.setViewMode("cards");
+        this.clearSelection();
+      }
+      showReader(true);
+    },
+    resetFilters() {
+      hidden.clear();
+      facetSel = Object.fromEntries(model.facets.map((f) => [f.name, "all"]));
+    },
 
     get sel() {
       return sel;
@@ -263,7 +365,7 @@ export function createVizState(model: VizModel) {
       isolate: 0 | 1 | 2 = 2,
       sel: Record<string, string> = {},
       view: "graph" | "cards" = "cards",
-      flow: "v" | "h" = "h",
+      flow: "v" | "h" | "auto" = "auto",
     ) {
       const want = new Set(hiddenTypes);
       for (const t of [...hidden]) if (!want.has(t)) hidden.delete(t);
@@ -271,7 +373,8 @@ export function createVizState(model: VizModel) {
       query = q;
       isolateDepth = view === "cards" && isolate === 0 ? 2 : isolate;
       viewMode = view;
-      cardFlow = flow;
+      cardFlow = flow === "auto" ? "h" : flow;
+      autoFlow = flow === "auto";
       facetSel = Object.fromEntries(
         model.facets.map((f) => {
           const v = sel[f.name];
@@ -314,7 +417,10 @@ export function createVizState(model: VizModel) {
       return cardFlow;
     },
     setCardFlow(f: "v" | "h") {
-      if (f === "v" || f === "h") cardFlow = f;
+      if (f === "v" || f === "h") {
+        cardFlow = f;
+        autoFlow = false;
+      }
     },
 
     get facetSel() {
@@ -364,8 +470,7 @@ export function createVizState(model: VizModel) {
     },
     /** Effective panel width in px for a given stage width (legacy clamp). */
     panelPx(stageWidth: number) {
-      const max = stageWidth * 0.92;
-      return Math.min(panelW || Math.min(460, stageWidth * 0.85), max);
+      return panelPx(stageWidth);
     },
 
     get legendCollapsed() {

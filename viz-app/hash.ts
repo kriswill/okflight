@@ -27,8 +27,8 @@ export interface ViewFilters {
   facets: Record<string, string>;
   /** Stage rendering format; "cards" (the default) never encodes. */
   view: "graph" | "cards";
-  /** Cards-view flow orientation; "h" (the default) never encodes. */
-  flow: "v" | "h";
+  /** Cards-view flow orientation; only automatic layout omits the parameter. */
+  flow: "v" | "h" | "auto";
 }
 
 export interface ViewState {
@@ -78,7 +78,7 @@ export function encodeViewHash(view: ViewState): string {
   } else if ((view.sel.kind === "concept" || view.sel.kind === "bundle") && view.filters.isolate)
     p.set("isolate", String(view.filters.isolate));
   if (view.filters.view === "graph") p.set("view", "graph");
-  if (view.filters.flow === "v") p.set("flow", "v");
+  if (view.filters.flow !== "auto") p.set("flow", view.filters.flow);
   for (const [name, v] of Object.entries(view.filters.facets)) if (v && v !== "all") p.set(name, v);
   const qs = p.toString();
   return encodeHash(view.sel) + (qs ? "?" + qs : "");
@@ -131,6 +131,7 @@ export function decodeViewHash(raw: string, model: HashModel): ViewState {
     const v = p.get(f.name) ?? (f.name === "platform" && !p.has("platform") ? p.get("os") : null);
     facets[f.name] = v && f.values.includes(v) ? v : "all";
   }
-  const flow: "v" | "h" = p.get("flow") === "v" ? "v" : "h";
+  const direction = p.get("flow");
+  const flow = direction === "h" || direction === "v" ? direction : "auto";
   return { sel, filters: { hidden, q, isolate, facets, view, flow } };
 }

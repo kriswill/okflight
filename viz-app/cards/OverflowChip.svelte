@@ -5,7 +5,7 @@
 </script>
 
 <script lang="ts">
-  // Band-edge overflow indicator: a small pill pinned at the window edge
+  // Band-edge overflow indicator: a chevron and count pinned at the window edge
   // showing how many cards live past it. Clicking one pages the band
   // toward that edge (hit-tested by the scene). Static between recomputes —
   // plain Threlte prop reactivity (no frame-applier registry) keeps it in
@@ -16,7 +16,7 @@
 
   interface Props {
     count: number;
-    /** Triangle direction, radians (0 = +x on screen, canvas y-down). */
+    /** Chevron direction, radians (0 = +x on screen, canvas y-down). */
     angle: number;
     pos: THREE.Vector3;
     quat: THREE.Quaternion;
@@ -27,7 +27,12 @@
 
   const { invalidate } = useThrelte();
 
-  const mat = new THREE.MeshBasicMaterial({ toneMapped: false, transparent: true });
+  const mat = new THREE.MeshBasicMaterial({
+    toneMapped: false,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+  });
   // Eager effect over the props (same rationale as Card.svelte's face
   // effect): regenerate on any change, invalidate the on-demand canvas.
   $effect(() => {
@@ -48,7 +53,7 @@
 </script>
 
 <T.Group position={[pos.x, pos.y, pos.z]} quaternion={[quat.x, quat.y, quat.z, quat.w]}>
-  <T.Mesh material={mat} scale={[CHIP_W, CHIP_H, 1]}>
+  <T.Mesh renderOrder={10} material={mat} scale={[CHIP_W, CHIP_H, 1]}>
     <T.PlaneGeometry args={[1, 1]} />
   </T.Mesh>
 </T.Group>

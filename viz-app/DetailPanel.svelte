@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { formatDate } from "./dates";
   import { familyRows } from "./families";
   import { encodeHash } from "./hash";
@@ -146,10 +147,25 @@
     return stageEl ? viz.panelPx(stageEl.clientWidth) + "px" : undefined;
   });
 
+  // Keep positions per browser visit, not per document. A new click starts at
+  // the top, while Back/Forward can restore even repeated visits to one link.
+  const readingPositions = new WeakMap<NavigationHistoryEntry, number>();
+  function rememberPosition(event: Event) {
+    const panel = event.currentTarget as HTMLElement;
+    const entry = window.navigation?.currentEntry;
+    if (entry && panel.isConnected && panel.clientHeight) readingPositions.set(entry, panel.scrollTop);
+  }
+
   $effect(() => {
     void viz.sel;
     void viz.cardsBundle;
-    if (panelEl) panelEl.scrollTop = 0;
+    const panel = panelEl;
+    if (!panel) return;
+    // App writes the selection hash in the same update as the reader render.
+    void tick().then(() => {
+      const entry = window.navigation?.currentEntry;
+      if (panel.isConnected) panel.scrollTop = (entry && readingPositions.get(entry)) ?? 0;
+    });
   });
 </script>
 
@@ -162,6 +178,7 @@
     id="panel"
     aria-live="polite"
     bind:this={panelEl}
+    onscroll={rememberPosition}
     style:width={widthStyle}
     onclick={onClick}
     onpointerdown={onPointerDown}

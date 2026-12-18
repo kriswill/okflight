@@ -113,10 +113,9 @@ export function createVizState(model: VizModel) {
       const v = model.facetById[f.name]?.[n.id];
       return v === undefined || v === want;
     });
-  const passes = (n: ConceptNode, excluded: ReadonlySet<string>, facets: Record<string, string>) =>
-    !excluded.has(n.type) && (!neighborIds || neighborIds.has(n.id)) && facetOk(n, facets);
+  const passes = (n: ConceptNode, excluded: ReadonlySet<string>, facets: Record<string, string>, scope = neighborIds) =>
+    !excluded.has(n.type) && (!scope || scope.has(n.id)) && facetOk(n, facets);
   const visible = (n: ConceptNode) => (!match || match(n)) && passes(n, hidden, facetSel);
-  const visibleSorted = $derived(model.nodes.filter(visible).sort((a, b) => a.title.localeCompare(b.title)));
   // Search hits suppressed by type toggles, surfaced in the list so a hidden
   // type never silently swallows a match.
   const hiddenMatchCount = $derived(match ? model.nodes.filter((n) => hidden.has(n.type) && match(n)).length : 0);
@@ -141,18 +140,24 @@ export function createVizState(model: VizModel) {
     isolateDepth && selectedConcept ? neighborsWithin(model, selectedConcept.id, isolateDepth) : null,
   );
   const sceneSelectedIndex = $derived(focusedConcept ? (model.indexOf.get(focusedConcept.id) ?? null) : null);
-  // Pinned sidebar listing: the focused concept at the top with linked nodes
-  // nested beneath by hop distance (full isolation depth while isolation is
-  // active; direct links only otherwise), then the remaining visible nodes
-  // flat. Anchored on focusedConcept — the node the list highlight/scroll
-  // already track — so the pin survives file/dir views, where neighborIds
-  // suspends and the layout falls back to depth-1 + rest. The anchor itself
-  // is always pinned even when it fails the filters, so the list can show
-  // one more row than the "N of M" count.
+  // Opening a row on a phone changes the reader and canvas, not the list
+  // we came from. Keep the original anchor (including a flat index).
+  type TreeOrigin = { id: string | null; isolated: boolean };
+  let treeOrigin = $state.raw<TreeOrigin | null>(null);
+  const treeId = $derived(treeOrigin ? treeOrigin.id : (focusedConcept?.id ?? null));
+  const treeScope = $derived(
+    treeOrigin
+      ? treeOrigin.isolated && treeId && isolateDepth
+        ? neighborsWithin(model, treeId, isolateDepth)
+        : null
+      : neighborIds,
+  );
+  const treeVisible = (n: ConceptNode) => (!match || match(n)) && passes(n, hidden, facetSel, treeScope);
+  const visibleSorted = $derived(model.nodes.filter(treeVisible).sort((a, b) => a.title.localeCompare(b.title)));
   const listing = $derived.by(() => {
-    if (!focusedConcept) return { tree: null as ConceptTree | null, rest: visibleSorted };
+    if (!treeId) return { tree: null as ConceptTree | null, rest: visibleSorted };
     // neighborIds non-null implies isolateDepth is 1 | 2 (gate at its definition).
-    const tree = conceptTree(model, focusedConcept.id, neighborIds ? (isolateDepth as 1 | 2) : 1, visible);
+    const tree = conceptTree(model, treeId, treeScope ? (isolateDepth as 1 | 2) : 1, treeVisible);
     if (!tree) return { tree: null, rest: visibleSorted };
     const ids = treeIds(tree);
     return { tree, rest: visibleSorted.filter((n) => !ids.has(n.id)) };
@@ -188,10 +193,15 @@ export function createVizState(model: VizModel) {
   function showExplorer(v: boolean) {
     wide = false;
     explorer = v;
-    if (v && singlePanel) reader = false;
+    if (v && singlePanel) {
+      reader = false;
+      linkedReader = false;
+    }
   }
   let readerOrigin: "explorer" | "cards" | "graph" = "cards";
+  let linkedReader = false;
   function showReader(v: boolean) {
+    if (!v) linkedReader = false;
     if (v && !panelOpen) readerOrigin = sideOpen ? "explorer" : viewMode;
     wide = false;
     reader = v;
@@ -211,7 +221,7 @@ export function createVizState(model: VizModel) {
   const availableByType = $derived.by(() => {
     const counts = new Map<string, number>();
     for (const n of model.nodes) {
-      if (match ? !match(n) : neighborIds && !neighborIds.has(n.id)) continue;
+      if (match ? !match(n) : treeScope && !treeScope.has(n.id)) continue;
       if (facetOk(n)) counts.set(n.type, (counts.get(n.type) ?? 0) + 1);
     }
     return counts;
@@ -272,11 +282,19 @@ export function createVizState(model: VizModel) {
         reader = null;
       }
       if (width <= 600) wide = false;
+      else treeOrigin = null;
       viewport = { width, height };
     },
     showExplorer,
     showReader,
+    setLinkedReader(linked: boolean) {
+      linkedReader = linked;
+    },
     returnFromReader() {
+      if (this.phone && linkedReader) {
+        history.back();
+        return;
+      }
       showReader(false);
       if (readerOrigin === "explorer") showExplorer(true);
       else if (viewMode !== readerOrigin) this.setViewMode(readerOrigin);
@@ -285,6 +303,24 @@ export function createVizState(model: VizModel) {
       if (viewport.width > 600) wide = !wide;
     },
     // Keep the last results position across sidebar unmounts, not reloads.
+    get treeId() {
+      return treeId;
+    },
+    get treeOrigin() {
+      return treeOrigin;
+    },
+    restoreTree(origin: TreeOrigin, top: number) {
+      treeOrigin = origin;
+      this.treePosition.id = origin.id;
+      this.treePosition.top = top;
+    },
+    openTreeRow(id: string) {
+      const origin = treeOrigin ?? { id: treeId, isolated: !!selectedConcept };
+      this.selectConcept(id);
+      if (this.phone) treeOrigin = origin;
+      if (singlePanel) showReader(true);
+    },
+    treePosition: { id: null as string | null, top: 0 },
     searchPosition: { query: "", top: 0, focusKey: "" },
     get searchHits() {
       return searchHits;
@@ -313,7 +349,7 @@ export function createVizState(model: VizModel) {
       const excluded = new Set(hiddenTypes);
       return query.trim()
         ? filteredHits(excluded, facets).length
-        : model.nodes.filter((n) => passes(n, excluded, facets)).length;
+        : model.nodes.filter((n) => passes(n, excluded, facets, treeScope)).length;
     },
     resetFilters() {
       hidden.clear();
@@ -343,6 +379,7 @@ export function createVizState(model: VizModel) {
     },
     selectConcept(id: string, flyTo = true) {
       if (!model.byId[id]) return;
+      treeOrigin = null;
       sel = { kind: "concept", id };
       lastConceptId = id;
       cardsBundle = null;
@@ -359,6 +396,7 @@ export function createVizState(model: VizModel) {
       sel = { kind: "dir", path };
     },
     clearSelection() {
+      treeOrigin = null;
       sel = { kind: "none" };
       lastConceptId = null;
       cardsBundle = null;
@@ -434,6 +472,7 @@ export function createVizState(model: VizModel) {
       view: "graph" | "cards" = "cards",
       flow: "v" | "h" | "auto" = "auto",
     ) {
+      treeOrigin = null;
       navigationSeq++;
       applyFilters(hiddenTypes, sel);
       query = q;

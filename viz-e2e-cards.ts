@@ -772,6 +772,33 @@ try {
         !(await page.$('.chips button[aria-pressed="true"]')) && !(await page.$(".applied")),
       );
       await page.click("dialog[open] .leading");
+      // The isolated Hub tree is short; give it a scrollable viewport.
+      await page.setViewport({ width, height: 400 });
+      await page.$eval("#side .scroll", (el) => (el.scrollTop = 100));
+      await settle(page);
+      const treeTop = await page.$eval("#side .scroll", (el) => el.scrollTop);
+      await page.click("#cards-tab");
+      await page.click("#explorer");
+      check(
+        `Explore keeps its tree offset at ${width}px`,
+        treeTop > 0 && (await page.$eval("#side .scroll", (el) => el.scrollTop)) === treeTop,
+      );
+      const rowAtCenter = () =>
+        page.$eval("#side .scroll", (el) => {
+          const r = el.getBoundingClientRect();
+          return document.elementFromPoint(r.left + 80, r.top + r.height / 2)?.closest("a")?.dataset.id;
+        });
+      const originalRow = await rowAtCenter();
+      await page.click(`#list a[data-id="${originalRow}"]`);
+      await page.waitForSelector("#panel", { visible: true, timeout: 4000 });
+      await page.click("#panel .close");
+      check(
+        `Reader Back restores the same tree and offset at ${width}px`,
+        !!originalRow &&
+          (await rowAtCenter()) === originalRow &&
+          (await page.$eval("#side .scroll", (el) => el.scrollTop)) === treeTop,
+      );
+      await page.setViewport({ width, height: 800 });
       await page.type("#q", "adr");
       const hit = '[data-hit="concept:decisions/adr-015"]';
       await page.waitForSelector(hit, { timeout: 4000 });
@@ -833,6 +860,22 @@ try {
         ),
       );
       await page.setViewport({ width, height: 800 });
+      const searchHash = await page.evaluate(() => location.hash);
+      await page.click('[data-hit="concept:decisions/adr-014"]');
+      const resultHash = await page.evaluate(() => location.hash);
+      await page.goBack();
+      await page.waitForSelector("#results", { timeout: 4000 });
+      check(
+        `Back restores phone search at ${width}px`,
+        (await page.$eval("input#q", (el) => el.value === "adr")) &&
+          (await page.evaluate(() => location.hash)) === searchHash,
+      );
+      await page.goForward();
+      await page.waitForSelector("#panel", { visible: true, timeout: 4000 });
+      check(
+        `Forward reopens the result at ${width}px`,
+        resultHash !== searchHash && (await page.evaluate(() => location.hash)) === resultHash,
+      );
       await page.click("#cards-tab");
       check(
         `phone layout controls are directly available at ${width}px`,
@@ -885,6 +928,61 @@ try {
   await settleMotion(page);
   check("explicit horizontal phone link wins over the phone default", await horizontal());
 
+  console.log("9b. browser Back and Forward restore each reader visit");
+  for (const width of [1440, 390]) {
+    await page.goto("about:blank");
+    await page.setViewport({ width, height: 800 });
+    await page.goto("file://" + HTML + "#c/hub");
+    await page.waitForSelector("#reader");
+    if (width === 390) await page.click("#reader");
+    // Make the small linked fixture scrollable without changing its contents.
+    await page.addStyleTag({ content: "#body-md { padding-block: 650px; }" });
+    const link = '#body-md a[data-node="out-c"]';
+    await page.waitForSelector(link, { visible: true, timeout: 4000 });
+    const scrollTo = async (y: number) => {
+      await page.$eval("#panel", (el, top) => (el.scrollTop = top), y);
+      await settle(page);
+    };
+    const top = () => page.$eval("#panel", (el) => el.scrollTop);
+    const length = await page.evaluate(() => history.length);
+    await scrollTo(480);
+    await page.click(link);
+    await settle(page);
+    check(
+      `fresh reader link starts at the top at ${width}px`,
+      (await top()) === 0 && (await page.evaluate(() => location.hash === "#c/out-c")),
+    );
+    await scrollTo(280);
+    await page.goBack();
+    await settle(page);
+    check(`Back restores the previous reader offset at ${width}px`, (await top()) === 480);
+    await page.goForward();
+    await settle(page);
+    check(
+      `Forward restores the next offset without extra entries at ${width}px`,
+      (await top()) === 280 && (await page.evaluate(() => history.length)) === length + 1,
+    );
+    if (width === 390) {
+      // Click the visible sticky control without automation scrolling its parent.
+      const arrow = await page.$eval("#panel .close", (el) => {
+        const r = el.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      });
+      await page.mouse.click(arrow.x, arrow.y);
+      await page.waitForFunction(() => location.hash === "#c/hub", { timeout: 4000 });
+      await settle(page);
+      check(
+        "reader arrow retraces the link at its original offset",
+        (await top()) === 480 && !!(await page.$("#panel .close")),
+      );
+      await page.goForward();
+      await settle(page);
+      check(
+        "Forward after reader Back keeps the linked offset and history length",
+        (await top()) === 280 && (await page.evaluate(() => history.length)) === length + 1,
+      );
+    }
+  }
   console.log("10. viewer typography respects the browser's default font size");
   const cdp = await page.createCDPSession();
   await page.setViewport({ width: 1400, height: 900 });

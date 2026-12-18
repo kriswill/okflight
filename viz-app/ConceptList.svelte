@@ -9,7 +9,9 @@
 
   let nav: HTMLElement | null = $state(null);
   $effect(() => {
-    if (!focusedId || !nav) return;
+    if (!focusedId || !nav || viz.treeOrigin) return;
+    // Reopening the same tree should not yank the saved viewport back to the pin.
+    if (viz.treePosition.id === focusedId && viz.treePosition.top > 0) return;
     nav.querySelector(`a[data-id="${focusedId}"]`)?.scrollIntoView({ block: "nearest" });
   });
 </script>
@@ -22,8 +24,7 @@
     aria-current={n.id === focusedId ? "true" : undefined}
     onclick={(e) => {
       e.preventDefault();
-      viz.selectConcept(n.id, true);
-      if (viz.singlePanel) viz.showReader(true);
+      viz.openTreeRow(n.id);
     }}><span class="dot"></span>{n.title}</a
   >
 {/snippet}

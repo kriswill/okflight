@@ -15,6 +15,16 @@
       saved.focusKey = "";
     }
     if (!scroller) return;
+    if (!query) {
+      const tree = viz.treePosition;
+      const id = viz.treeId;
+      if (tree.id !== id) {
+        tree.id = id;
+        tree.top = 0;
+      }
+      scroller.scrollTop = tree.top;
+      return;
+    }
     scroller.scrollTop = saved.top;
     if (saved.focusKey) {
       const target =
@@ -54,7 +64,9 @@
     bind:this={scroller}
     onscroll={(e) => {
       // A queued scroll can fire after the reader has unmounted this list.
-      if (e.currentTarget.isConnected && viz.searchPosition.query) viz.searchPosition.top = e.currentTarget.scrollTop;
+      if (!e.currentTarget.isConnected) return;
+      const position = viz.searchPosition.query ? viz.searchPosition : viz.treePosition;
+      position.top = e.currentTarget.scrollTop;
     }}
   >
     {#if viz.query.trim()}<Results {viz} />{:else}<ConceptList {viz} />{/if}

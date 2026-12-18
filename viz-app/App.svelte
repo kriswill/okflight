@@ -16,6 +16,25 @@
 
   /* --- URL state (hash) — selection + filters survive reload/back/forward - */
   let currentState: string | null = null;
+  let wasPhoneSearch = false;
+  let wasPhoneTree = false;
+  let wasPhoneReader = false;
+  function restoreEntry(event: PopStateEvent) {
+    applyHash();
+    viz.setLinkedReader(viz.phone && event.state?.okfLinked === true);
+    if (!viz.phone) return;
+    if (event.state?.okfPanel === "search") {
+      viz.searchPosition.query = viz.query.trim();
+      viz.searchPosition.top = event.state.top;
+      viz.showExplorer(true);
+    } else if (event.state?.okfPanel === "tree") {
+      viz.restoreTree(event.state.origin, event.state.top);
+      viz.showExplorer(true);
+    } else if (event.state?.okfPanel === "reader") {
+      if (event.state.origin) viz.restoreTree(event.state.origin, event.state.top);
+      viz.showReader(true);
+    }
+  }
   const selPart = (h: string) => h.split("?", 1)[0]!;
 
   function applyHash() {
@@ -62,11 +81,45 @@
         flow: viz.flowParam,
       },
     });
+    const fromReader = wasPhoneReader;
+    wasPhoneReader = viz.phone && viz.panelOpen;
+    const fromSearch = wasPhoneSearch;
+    const fromTree = wasPhoneTree;
+    wasPhoneTree = viz.phone && viz.sideOpen && !viz.query.trim();
+    wasPhoneSearch = viz.phone && viz.sideOpen && !!viz.query.trim();
     if (currentState === h) return;
     const selChanged = currentState == null || selPart(h) !== selPart(currentState);
     currentState = h;
     if (location.hash.slice(1) === h) return;
     if (selChanged) {
+      // Follow reader links with a single entry shared by the arrow and browser Back.
+      if (fromReader && viz.phone && viz.panelOpen) {
+        try {
+          history.pushState(
+            { okfPanel: "reader", okfLinked: true },
+            "",
+            h ? "#" + h : location.pathname + location.search,
+          );
+          viz.setLinkedReader(true);
+          return;
+        } catch {
+          // A restricted history API still allows ordinary link navigation.
+        }
+      }
+      // Keep the Explorer return point local to this history entry, not in shared links.
+      if ((fromSearch || (fromTree && viz.treeOrigin)) && viz.phone && viz.panelOpen) {
+        try {
+          const tree = fromTree ? { origin: viz.treeOrigin, top: viz.treePosition.top } : null;
+          history.replaceState(
+            tree ? { okfPanel: "tree", ...tree } : { okfPanel: "search", top: viz.searchPosition.top },
+            "",
+          );
+          history.pushState({ okfPanel: "reader", ...tree }, "", h ? "#" + h : location.pathname + location.search);
+          return;
+        } catch {
+          // Fall back to ordinary fragment navigation when history writes are blocked.
+        }
+      }
       // Selection navigations get history entries (Back walks selections).
       if (h) location.hash = h;
       else {
@@ -134,7 +187,7 @@
   applyHash();
 </script>
 
-<svelte:window onhashchange={applyHash} onpopstate={applyHash} />
+<svelte:window onhashchange={applyHash} onpopstate={restoreEntry} />
 
 <WorkspaceBar {viz} />
 <div

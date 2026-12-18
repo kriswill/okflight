@@ -16,6 +16,77 @@
 
   /* --- URL state (hash) — selection + filters survive reload/back/forward - */
   let currentState: string | null = null;
+  type ExplorerVisit =
+    | { panel: "search"; top?: number; focusKey?: string }
+    | { panel: "tree"; top?: number; origin: NonNullable<VizState["treeOrigin"]> };
+  type ReaderVisit = { panel: "reader"; origin: VizState["readerOrigin"]; linked: boolean; list?: ExplorerVisit };
+  type Visit = ExplorerVisit | ReaderVisit;
+  // Store only routing markers in session history. Positions and keyboard
+  // targets belong to this live page and expire with their navigation entry.
+  const visits = new WeakMap<NavigationHistoryEntry, Visit>();
+  function currentVisit(): Visit | undefined {
+    const entry = window.navigation?.currentEntry;
+    return (entry && visits.get(entry)) ?? history.state?.okfVisit;
+  }
+  function writeVisit(visit: Visit | undefined, push: boolean, url?: string) {
+    const route =
+      visit?.panel === "reader"
+        ? { panel: visit.panel, origin: visit.origin, linked: visit.linked }
+        : visit?.panel === "tree"
+          ? { panel: visit.panel, origin: visit.origin }
+          : { panel: "search" };
+    const state = visit ? { okfVisit: route } : null;
+    if (push) history.pushState(state, "", url);
+    else history.replaceState(state, "", url);
+    const entry = window.navigation?.currentEntry;
+    if (entry && visit) visits.set(entry, visit);
+  }
+  let previousPanel: Visit["panel"] | null = null;
+  let readerList: ExplorerVisit | undefined;
+
+  function phonePanel() {
+    if (!viz.phone) return null;
+    if (viz.panelOpen) return "reader";
+    if (viz.sideOpen) return viz.query.trim() ? "search" : "tree";
+    return null;
+  }
+
+  function explorerVisit(search: boolean): ExplorerVisit {
+    if (search) {
+      const { query, top, focusKey } = viz.searchPosition;
+      return query === viz.query.trim()
+        ? { panel: "search", top, focusKey }
+        : { panel: "search", top: 0, focusKey: "" };
+    }
+    const origin = viz.treeOrigin ?? { id: viz.treeId, isolated: !!viz.selectedConcept };
+    return { panel: "tree", origin, top: viz.treePosition.id === origin.id ? viz.treePosition.top : 0 };
+  }
+  function restoreList(list: ExplorerVisit) {
+    if (list.panel === "search") {
+      if (list.top !== undefined)
+        Object.assign(viz.searchPosition, { query: viz.query.trim(), top: list.top, focusKey: list.focusKey ?? "" });
+    } else viz.restoreTree(list.origin, list.top ?? 0);
+  }
+  function restoreEntry() {
+    let visit = currentVisit();
+    // Without a Navigation entry only the live list survives. Capture it
+    // before selecting the hash's pin resets that same list to the top.
+    if (visit?.panel === "tree" && visit.top === undefined && visit.origin.id === viz.treePosition.id) {
+      visit = { ...visit, top: viz.treePosition.top };
+    }
+    applyHash();
+    viz.setLinkedReader(false);
+    if (!viz.phone || !visit) return;
+    if (visit.panel === "reader") {
+      readerList = visit.list;
+      if (readerList) restoreList(readerList);
+      viz.restoreReader(visit.origin, visit.linked);
+    } else {
+      restoreList(visit);
+      viz.showExplorer(true);
+    }
+    previousPanel = visit.panel;
+  }
   const selPart = (h: string) => h.split("?", 1)[0]!;
 
   function applyHash() {
@@ -62,11 +133,40 @@
         flow: viz.flowParam,
       },
     });
+    const from = previousPanel;
+    previousPanel = phonePanel();
+    // A tap on the selected row opens the reader without changing the URL.
+    // Capture the live list here too, before a later reader link changes focus.
+    if (previousPanel === "reader" && from !== "reader") {
+      if (from === "tree" || from === "search") readerList = explorerVisit(from === "search");
+      else if (viz.readerOrigin !== "explorer") readerList = undefined;
+    }
     if (currentState === h) return;
     const selChanged = currentState == null || selPart(h) !== selPart(currentState);
     currentState = h;
     if (location.hash.slice(1) === h) return;
     if (selChanged) {
+      // Record both sides of a phone navigation. The source can be a reader
+      // opened on the already-selected row, without an intervening hash change.
+      if (from && previousPanel === "reader") {
+        const linked = from === "reader";
+        const origin = viz.readerOrigin;
+        const list = origin === "explorer" ? readerList : undefined;
+        const source: Visit = !linked && list ? list : { panel: "reader", origin, linked: viz.linkedReader, list };
+        // A file, directory or bundle has its own listing. Keep the pin on
+        // the source for Back, not on this new destination or its Forward.
+        if (linked && list?.panel === "tree" && !viz.selectedConcept) readerList = undefined;
+        const destination: ReaderVisit = { panel: "reader", origin, linked, list: readerList };
+        try {
+          writeVisit(source, false);
+          writeVisit(destination, true, h ? "#" + h : location.pathname + location.search);
+          viz.setLinkedReader(linked);
+          if (linked && readerList?.panel === "tree") restoreList(readerList);
+          return;
+        } catch {
+          // Fall back to ordinary fragment navigation when history writes are blocked.
+        }
+      }
       // Selection navigations get history entries (Back walks selections).
       if (h) location.hash = h;
       else {
@@ -80,7 +180,9 @@
       // Filter-only change: keep the URL shareable without one history entry
       // per keystroke/toggle — the current entry is amended in place.
       try {
-        history.replaceState(null, "", h ? "#" + h : location.pathname + location.search);
+        let visit = currentVisit();
+        if (visit && viz.phone && viz.sideOpen) visit = explorerVisit(!!viz.query.trim());
+        writeVisit(visit, false, h ? "#" + h : location.pathname + location.search);
       } catch {
         location.hash = h;
       }
@@ -134,7 +236,7 @@
   applyHash();
 </script>
 
-<svelte:window onhashchange={applyHash} onpopstate={applyHash} />
+<svelte:window onhashchange={applyHash} onpopstate={restoreEntry} />
 
 <WorkspaceBar {viz} />
 <div

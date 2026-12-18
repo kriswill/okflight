@@ -1089,9 +1089,40 @@ try {
       ),
     );
   }
+  // Simulate browsers without navigation.currentEntry for this document only.
+  await page.goto("about:blank");
+  await page.setViewport({ width: 390, height: 400 });
+  await page.goto("file://" + HTML + "#c/hub");
+  await page.waitForSelector("#explorer");
+  await page.evaluate(() => Object.defineProperty(window, "navigation", { value: undefined, configurable: true }));
+  await page.click("#explorer");
+  await page.$eval("#side .scroll", (el) => (el.scrollTop = 100));
+  await settle(page);
+  const liveTop = await page.$eval("#side .scroll", (el) => el.scrollTop);
+  const liveRow = await page.$eval("#side .scroll", (el) => {
+    const r = el.getBoundingClientRect();
+    return document.elementFromPoint(r.left + 80, r.top + r.height / 2)?.closest("a")?.dataset.id;
+  });
+  await page.click(`#list a[data-id="${liveRow}"]`);
+  check(
+    "fallback opens a different row from a scrolled tree",
+    liveTop > 0 &&
+      !!liveRow &&
+      liveRow !== "hub" &&
+      (await page.evaluate((id) => !window.navigation && location.hash === "#c/" + id, liveRow)),
+  );
+  await page.goBack();
+  await page.waitForSelector('#list a[data-id="hub"][aria-current="true"]', { timeout: 4000 });
+  check(
+    "without the Navigation API Back restores the live tree without serializing its position",
+    (await page.$eval("#side .scroll", (el) => el.scrollTop)) === liveTop &&
+      (await page.evaluate(() => !JSON.stringify(history.state).includes('"top":'))),
+  );
   console.log("9b. browser Back and Forward restore each reader visit");
   for (const width of [1440, 390]) {
-    await page.goto("about:blank");
+    // The shared page can already be at Chromium's 50-entry history cap.
+    const page = await browser.newPage();
+    page.on("pageerror", (e) => pageErrors.push(String(e)));
     await page.setViewport({ width, height: 800 });
     await page.goto("file://" + HTML + "#c/hub");
     await page.waitForSelector("#reader");
@@ -1140,6 +1171,7 @@ try {
       check(
         "Forward after reader Back keeps the linked offset and history length",
         (await top()) === 280 && (await page.evaluate(() => history.length)) === length + 1,
+        `scroll=${await top()}, history=${length} → ${await page.evaluate(() => history.length)}`,
       );
     }
     await page.goBack();
@@ -1150,7 +1182,9 @@ try {
     check(
       `Forward restores the next offset without extra entries at ${width}px`,
       (await top()) === 280 && (await page.evaluate(() => history.length)) === length + 1,
+      `scroll=${await top()}, history=${length} → ${await page.evaluate(() => history.length)}`,
     );
+    await page.close();
   }
   console.log("10. viewer typography respects the browser's default font size");
   const cdp = await page.createCDPSession();

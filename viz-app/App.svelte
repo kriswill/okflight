@@ -65,13 +65,17 @@
     if (list.panel === "search") {
       if (list.top !== undefined)
         Object.assign(viz.searchPosition, { query: viz.query.trim(), top: list.top, focusKey: list.focusKey ?? "" });
-    } else
-      viz.restoreTree(list.origin, list.top ?? (list.origin.id === viz.treePosition.id ? viz.treePosition.top : 0));
+    } else viz.restoreTree(list.origin, list.top ?? 0);
   }
   function restoreEntry() {
+    let visit = currentVisit();
+    // Without a Navigation entry only the live list survives. Capture it
+    // before selecting the hash's pin resets that same list to the top.
+    if (visit?.panel === "tree" && visit.top === undefined && visit.origin.id === viz.treePosition.id) {
+      visit = { ...visit, top: viz.treePosition.top };
+    }
     applyHash();
     viz.setLinkedReader(false);
-    const visit = currentVisit();
     if (!viz.phone || !visit) return;
     if (visit.panel === "reader") {
       readerList = visit.list;

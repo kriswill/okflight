@@ -7,6 +7,8 @@
   const { viz }: { viz: VizState } = $props();
   let scroller = $state<HTMLElement>();
   $effect(() => {
+    // Back can move between two positions in an already mounted list.
+    void viz.navigationSeq;
     const query = viz.query.trim();
     const saved = viz.searchPosition;
     if (saved.query !== query) {

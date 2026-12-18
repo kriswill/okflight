@@ -23,6 +23,7 @@ const cssVar = (k: string) =>
   typeof document === "undefined" ? "" : getComputedStyle(document.documentElement).getPropertyValue(k).trim();
 
 export function createVizState(model: VizModel) {
+  let viewport = $state({ width: 1440, height: 900 });
   let sel = $state<Selection>({ kind: "none" });
   let fly = $state(true);
   // Bumped on every concept select/clear so the scene bridge re-runs even when
@@ -143,7 +144,8 @@ export function createVizState(model: VizModel) {
   // Opening a row on a phone changes the reader and canvas, not the list
   // we came from. Keep the original anchor (including a flat index).
   type TreeOrigin = { id: string | null; isolated: boolean };
-  let treeOrigin = $state.raw<TreeOrigin | null>(null);
+  let savedOrigin = $state.raw<TreeOrigin | null>(null);
+  const treeOrigin = $derived(viewport.width <= 600 ? savedOrigin : null);
   const treeId = $derived(treeOrigin ? treeOrigin.id : (focusedConcept?.id ?? null));
   const treeScope = $derived(
     treeOrigin
@@ -164,7 +166,6 @@ export function createVizState(model: VizModel) {
   });
 
   // Layout is local UI state: it must not change the shared URL or selection.
-  let viewport = $state({ width: 1440, height: 900 });
   let explorer = $state<boolean | null>(null);
   let reader = $state<boolean | null>(null);
   let wide = $state(false);
@@ -282,11 +283,22 @@ export function createVizState(model: VizModel) {
         reader = null;
       }
       if (width <= 600) wide = false;
-      else treeOrigin = null;
+
       viewport = { width, height };
     },
     showExplorer,
     showReader,
+    get readerOrigin() {
+      return readerOrigin;
+    },
+    get linkedReader() {
+      return linkedReader;
+    },
+    restoreReader(origin: typeof readerOrigin, linked: boolean) {
+      showReader(true);
+      readerOrigin = origin;
+      linkedReader = linked;
+    },
     setLinkedReader(linked: boolean) {
       linkedReader = linked;
     },
@@ -310,14 +322,15 @@ export function createVizState(model: VizModel) {
       return treeOrigin;
     },
     restoreTree(origin: TreeOrigin, top: number) {
-      treeOrigin = origin;
+      savedOrigin = origin;
       this.treePosition.id = origin.id;
       this.treePosition.top = top;
     },
     openTreeRow(id: string) {
       const origin = treeOrigin ?? { id: treeId, isolated: !!selectedConcept };
+      const top = this.treePosition.top;
       this.selectConcept(id);
-      if (this.phone) treeOrigin = origin;
+      if (this.phone) this.restoreTree(origin, top);
       if (singlePanel) showReader(true);
     },
     treePosition: { id: null as string | null, top: 0 },
@@ -379,7 +392,9 @@ export function createVizState(model: VizModel) {
     },
     selectConcept(id: string, flyTo = true) {
       if (!model.byId[id]) return;
-      treeOrigin = null;
+      // A canvas selection is a new focus even when it matches a former tree root.
+      if (focusedConcept?.id !== id && this.treePosition.id === id) this.treePosition.top = 0;
+      savedOrigin = null;
       sel = { kind: "concept", id };
       lastConceptId = id;
       cardsBundle = null;
@@ -389,14 +404,16 @@ export function createVizState(model: VizModel) {
     },
     selectFile(path: string) {
       if (!model.files[path]) return;
+      savedOrigin = null;
       sel = { kind: "file", path };
     },
     selectDir(path: string) {
       if (!model.dirs[path]) return;
+      savedOrigin = null;
       sel = { kind: "dir", path };
     },
     clearSelection() {
-      treeOrigin = null;
+      savedOrigin = null;
       sel = { kind: "none" };
       lastConceptId = null;
       cardsBundle = null;
@@ -414,6 +431,7 @@ export function createVizState(model: VizModel) {
      *  that can show it). */
     focusBundle(path: string) {
       if (!Object.hasOwn(model.bundles, path)) return;
+      savedOrigin = null;
       cardsBundle = path;
       viewMode = "cards";
       if (isolateDepth === 0) isolateDepth = 2;
@@ -426,6 +444,7 @@ export function createVizState(model: VizModel) {
     /** Close a file/dir panel without navigating: the cards focus (bundle)
      *  and hop depth underneath stay put — a dismissal, not a clear. */
     dismissSelection() {
+      savedOrigin = null;
       sel = { kind: "none" };
       lastConceptId = null;
       fly = false;
@@ -472,7 +491,7 @@ export function createVizState(model: VizModel) {
       view: "graph" | "cards" = "cards",
       flow: "v" | "h" | "auto" = "auto",
     ) {
-      treeOrigin = null;
+      savedOrigin = null;
       navigationSeq++;
       applyFilters(hiddenTypes, sel);
       query = q;

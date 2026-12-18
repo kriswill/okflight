@@ -150,6 +150,18 @@
   // Keep positions per browser visit, not per document. A new click starts at
   // the top, while Back/Forward can restore even repeated visits to one link.
   const readingPositions = new WeakMap<NavigationHistoryEntry, number>();
+  // In-place query/filter edits replace the entry object, not its history slot.
+  $effect(() => {
+    const navigation = window.navigation;
+    if (!navigation) return;
+    function transfer(event: NavigationCurrentEntryChangeEvent) {
+      const entry = navigation.currentEntry;
+      const top = readingPositions.get(event.from);
+      if (entry && event.navigationType === "replace" && top !== undefined) readingPositions.set(entry, top);
+    }
+    navigation.addEventListener("currententrychange", transfer);
+    return () => navigation.removeEventListener("currententrychange", transfer);
+  });
   function rememberPosition(event: Event) {
     const panel = event.currentTarget as HTMLElement;
     const entry = window.navigation?.currentEntry;

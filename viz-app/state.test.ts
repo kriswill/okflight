@@ -93,6 +93,43 @@ describe("selection", () => {
     expect(s.sceneSelectedIndex).toBeNull();
   });
 
+  test("a phone tree return survives rotation but explicit canvas navigation reveals the pin", () => {
+    const s = createVizState(model());
+    s.resize(390, 800);
+    s.selectConcept("a");
+    s.showExplorer(true);
+    s.treePosition.id = "a";
+    s.treePosition.top = 90;
+    s.openTreeRow("b");
+    s.resize(844, 390);
+    expect(s.treeId).toBe("b");
+    s.resize(390, 844);
+    s.returnFromReader();
+    expect(s.treeId).toBe("a");
+    expect(s.treePosition.top).toBe(90);
+    s.showExplorer(false);
+    s.selectConcept("a", false);
+    expect(s.treePosition.top).toBe(0);
+  });
+
+  for (const kind of ["file", "dir", "bundle"])
+    test(`a ${kind} selection releases the phone tree's isolation`, () => {
+      const s = createVizState(model());
+      s.resize(390, 800);
+      s.selectConcept("a");
+      s.showExplorer(true);
+      s.openTreeRow("b");
+      s.returnFromReader();
+      expect(s.treeId).toBe("a");
+      expect(s.previewCount([], {})).toBe(2);
+      if (kind === "bundle") s.focusBundle("notes");
+      else if (kind === "file") s.selectFile("flakes/okf/viz.ts");
+      else s.selectDir("flakes/ccglass");
+      expect(s.treeId).toBe(kind === "bundle" ? null : "b");
+      expect(s.listing.rest.map((n) => n.id)).toContain("c");
+      expect(s.previewCount([], {})).toBe(3);
+    });
+
   test("focusBundle clears the selection and back-link; unknown paths ignored", () => {
     const s = createVizState(model());
     s.selectConcept("a");

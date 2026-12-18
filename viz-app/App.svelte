@@ -17,10 +17,30 @@
   /* --- URL state (hash) — selection + filters survive reload/back/forward - */
   let currentState: string | null = null;
   type ExplorerVisit =
-    | { panel: "search"; top: number; focusKey: string }
-    | { panel: "tree"; top: number; origin: NonNullable<VizState["treeOrigin"]> };
+    | { panel: "search"; top?: number; focusKey?: string }
+    | { panel: "tree"; top?: number; origin: NonNullable<VizState["treeOrigin"]> };
   type ReaderVisit = { panel: "reader"; origin: VizState["readerOrigin"]; linked: boolean; list?: ExplorerVisit };
   type Visit = ExplorerVisit | ReaderVisit;
+  // Store only routing markers in session history. Positions and keyboard
+  // targets belong to this live page and expire with their navigation entry.
+  const visits = new WeakMap<NavigationHistoryEntry, Visit>();
+  function currentVisit(): Visit | undefined {
+    const entry = window.navigation?.currentEntry;
+    return (entry && visits.get(entry)) ?? history.state?.okfVisit;
+  }
+  function writeVisit(visit: Visit | undefined, push: boolean, url?: string) {
+    const route =
+      visit?.panel === "reader"
+        ? { panel: visit.panel, origin: visit.origin, linked: visit.linked }
+        : visit?.panel === "tree"
+          ? { panel: visit.panel, origin: visit.origin }
+          : { panel: "search" };
+    const state = visit ? { okfVisit: route } : null;
+    if (push) history.pushState(state, "", url);
+    else history.replaceState(state, "", url);
+    const entry = window.navigation?.currentEntry;
+    if (entry && visit) visits.set(entry, visit);
+  }
   let previousPanel: Visit["panel"] | null = null;
   let readerList: ExplorerVisit | undefined;
 
@@ -43,13 +63,15 @@
   }
   function restoreList(list: ExplorerVisit) {
     if (list.panel === "search") {
-      Object.assign(viz.searchPosition, { query: viz.query.trim(), top: list.top, focusKey: list.focusKey });
-    } else viz.restoreTree(list.origin, list.top);
+      if (list.top !== undefined)
+        Object.assign(viz.searchPosition, { query: viz.query.trim(), top: list.top, focusKey: list.focusKey ?? "" });
+    } else
+      viz.restoreTree(list.origin, list.top ?? (list.origin.id === viz.treePosition.id ? viz.treePosition.top : 0));
   }
-  function restoreEntry(event: PopStateEvent) {
+  function restoreEntry() {
     applyHash();
     viz.setLinkedReader(false);
-    const visit: Visit | undefined = event.state?.okfVisit;
+    const visit = currentVisit();
     if (!viz.phone || !visit) return;
     if (visit.panel === "reader") {
       readerList = visit.list;
@@ -127,12 +149,15 @@
         const origin = viz.readerOrigin;
         const list = origin === "explorer" ? readerList : undefined;
         const source: Visit = !linked && list ? list : { panel: "reader", origin, linked: viz.linkedReader, list };
-        const destination: ReaderVisit = { panel: "reader", origin, linked, list };
+        // A file, directory or bundle has its own listing. Keep the pin on
+        // the source for Back, not on this new destination or its Forward.
+        if (linked && list?.panel === "tree" && !viz.selectedConcept) readerList = undefined;
+        const destination: ReaderVisit = { panel: "reader", origin, linked, list: readerList };
         try {
-          history.replaceState({ okfVisit: source }, "");
-          history.pushState({ okfVisit: destination }, "", h ? "#" + h : location.pathname + location.search);
+          writeVisit(source, false);
+          writeVisit(destination, true, h ? "#" + h : location.pathname + location.search);
           viz.setLinkedReader(linked);
-          if (linked && list?.panel === "tree") restoreList(list);
+          if (linked && readerList?.panel === "tree") restoreList(readerList);
           return;
         } catch {
           // Fall back to ordinary fragment navigation when history writes are blocked.
@@ -151,10 +176,9 @@
       // Filter-only change: keep the URL shareable without one history entry
       // per keystroke/toggle — the current entry is amended in place.
       try {
-        const visit: Visit | undefined = history.state?.okfVisit;
-        let state = visit ? history.state : null;
-        if (visit && viz.phone && viz.sideOpen) state = { okfVisit: explorerVisit(!!viz.query.trim()) };
-        history.replaceState(state, "", h ? "#" + h : location.pathname + location.search);
+        let visit = currentVisit();
+        if (visit && viz.phone && viz.sideOpen) visit = explorerVisit(!!viz.query.trim());
+        writeVisit(visit, false, h ? "#" + h : location.pathname + location.search);
       } catch {
         location.hash = h;
       }

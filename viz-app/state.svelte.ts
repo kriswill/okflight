@@ -145,6 +145,8 @@ export function createVizState(model: VizModel) {
   // we came from. Keep the original anchor (including a flat index).
   type TreeOrigin = { id: string | null; isolated: boolean };
   let savedOrigin = $state.raw<TreeOrigin | null>(null);
+  const originalTree = { id: null as string | null, top: 0 };
+  const widerTree = { id: null as string | null, top: 0 };
   const treeOrigin = $derived(viewport.width <= 600 ? savedOrigin : null);
   const treeId = $derived(treeOrigin ? treeOrigin.id : (focusedConcept?.id ?? null));
   const treeScope = $derived(
@@ -333,7 +335,10 @@ export function createVizState(model: VizModel) {
       if (this.phone) this.restoreTree(origin, top);
       if (singlePanel) showReader(true);
     },
-    treePosition: { id: null as string | null, top: 0 },
+    // Rotating a mounted Explorer may show a different pin temporarily.
+    get treePosition() {
+      return savedOrigin && !this.phone ? widerTree : originalTree;
+    },
     searchPosition: { query: "", top: 0, focusKey: "" },
     get searchHits() {
       return searchHits;
@@ -393,7 +398,7 @@ export function createVizState(model: VizModel) {
     selectConcept(id: string, flyTo = true) {
       if (!model.byId[id]) return;
       // A canvas selection is a new focus even when it matches a former tree root.
-      if (focusedConcept?.id !== id && this.treePosition.id === id) this.treePosition.top = 0;
+      if (originalTree.id === id) originalTree.top = 0;
       savedOrigin = null;
       sel = { kind: "concept", id };
       lastConceptId = id;

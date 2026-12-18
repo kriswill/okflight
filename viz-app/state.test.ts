@@ -110,6 +110,10 @@ describe("selection", () => {
     s.showExplorer(false);
     s.selectConcept("a", false);
     expect(s.treePosition.top).toBe(0);
+    s.setViewMode("graph");
+    s.treePosition.top = 140;
+    s.selectConcept("a");
+    expect(s.treePosition.top).toBe(0);
   });
 
   for (const kind of ["file", "dir", "bundle"])

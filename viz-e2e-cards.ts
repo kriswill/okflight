@@ -818,6 +818,11 @@ try {
         `Reader Back restores the original tree after rotation at ${width}px`,
         (await treeRestored()) && !!(await page.$(row + '[aria-current="true"]')),
       );
+      await page.setViewport({ width: 844, height: 390 });
+      await settle(page);
+      await page.setViewport({ width, height: 400 });
+      await settle(page);
+      check(`Rotating the mounted Explorer preserves its original offset at ${width}px`, await treeRestored());
       await page.$eval("#side .scroll", (el) => (el.scrollTop = 0));
       await settle(page);
       await page.goBack();
@@ -866,6 +871,24 @@ try {
           const list = el.closest(".scroll")!.getBoundingClientRect();
           return document.activeElement === el && r.top < list.bottom && r.bottom > list.top;
         }),
+      );
+      await page.focus("#q");
+      await page.keyboard.press("End");
+      await page.keyboard.type("-");
+      await settle(page);
+      check(
+        `Edited query starts at the top of a long list at ${width}px`,
+        (await scrollTop()) === 0 && (await page.$eval(hit, (el) => el.getBoundingClientRect().top > innerHeight)),
+      );
+      await page.goForward();
+      await page.goBack();
+      await settle(page);
+      check(
+        `Edited search drops the prior focus and offset at ${width}px`,
+        (await scrollTop()) === 0 &&
+          !(await page.$(hit + ":focus")) &&
+          (await page.$eval("input#q", (el) => el.value === "adr-")) &&
+          (await page.evaluate(() => !JSON.stringify(history.state).includes('"top":'))),
       );
       await page.setViewport({ width, height: 800 });
       await page.goForward();
@@ -1039,6 +1062,33 @@ try {
   await page.click("#panel .close");
   check("the pinned reader still returns to Explore", !!(await page.$('#list a[data-id="hub"][aria-current="true"]')));
 
+  await page.click('#list a[data-id="out-c"]');
+  // The small fixture has bundle links only at the root. Use the reader's
+  // normal delegated bundle action in this concept, not a direct state call.
+  await page.$eval("#body-md", (el) => {
+    const link = document.createElement("a");
+    link.href = "#b/notes";
+    link.dataset.bundle = "notes";
+    link.textContent = "Notes";
+    el.append(link);
+  });
+  await page.click('#body-md a[data-bundle="notes"]');
+  for (const step of ["link", "Forward"]) {
+    if (step === "Forward") {
+      await page.goBack();
+      await page.goForward();
+    }
+    await page.click("#explorer");
+    check(
+      `Bundle ${step} releases the isolated tree`,
+      await page.evaluate(
+        () =>
+          location.hash === "#b/notes" &&
+          !document.querySelector("#list .stem") &&
+          !!document.querySelector('#list a[data-id="notes/note-1"]'),
+      ),
+    );
+  }
   console.log("9b. browser Back and Forward restore each reader visit");
   for (const width of [1440, 390]) {
     await page.goto("about:blank");

@@ -197,7 +197,7 @@
     onpointermove={onPointerMove}
     onpointerup={onPointerUp}
   >
-    <div class="resizer" class:active={resizing}></div>
+    <div class={["resizer", { active: resizing }]}></div>
     <!-- Locked header: back link (when a concept referred us here) or a title
          crumb, plus close — always visible while the body scrolls. -->
     <header class="bar">
@@ -229,9 +229,9 @@
       >
     </header>
     {#if viz.selectedConcept}
-      {@const n = viz.selectedConcept}
-      {@const rows = fmRows(n)}
-      {@const sources = sourcesOf(n.fm)}
+      {const n = $derived(viz.selectedConcept)}
+      {const rows = $derived(fmRows(n))}
+      {const sources = $derived(sourcesOf(n.fm))}
       {#snippet typeLabel()}<span class="chip"
           ><span class="dot" style="background:{viz.colorOf(n.type)}"></span>{n.type}</span
         >{/snippet}
@@ -298,7 +298,7 @@
           </li>
         {/each}
         {#each dir.files as f (f)}
-          {@const ef = viz.model.files[f]}
+          {const ef = $derived(viz.model.files[f])}
           <li>
             {#if ef}
               <a href="#{encodeHash({ kind: 'file', path: f })}" data-file={f}>{f.split("/").pop()}</a>

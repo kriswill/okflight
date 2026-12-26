@@ -240,8 +240,7 @@
 
 <WorkspaceBar {viz} />
 <div
-  class="workspace"
-  class:phone={viz.phone && !viz.maximized}
+  class={["workspace", { phone: viz.phone && !viz.maximized }]}
   style:--toolbar-h={viz.maximized || viz.phone ? "0px" : "52px"}
 >
   {#if viz.sideOpen}<Sidebar {viz} />{/if}

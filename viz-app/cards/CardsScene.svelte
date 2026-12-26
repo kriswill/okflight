@@ -311,6 +311,11 @@
     return cylPose(o.dir * (motion.window.fadeEnd - 40), cross, 6, motion.flow);
   };
 
+  function chipAngle(dir: Chip["dir"]) {
+    if (motion.flow === "v") return dir === 1 ? 0 : Math.PI;
+    return dir === 1 ? -Math.PI / 2 : Math.PI / 2;
+  }
+
   /* --- pointer machine: hover / click / drag ------------------------------ */
   const clickableKinds = new Set(["card", "dir", "root"]);
   const setHovered = (id: string | null) => {
@@ -618,7 +623,6 @@
   />
 {/each}
 {#each motion.overflow as o (o.key)}
-  {@const p = chipPose(o)}
-  {@const angle = motion.flow === "v" ? (o.dir === 1 ? 0 : Math.PI) : o.dir === 1 ? -Math.PI / 2 : Math.PI / 2}
-  <OverflowChip count={o.count} {angle} pos={p.pos} quat={p.quat} bg={themeVars.bg} ink={INK} />
+  {const { pos, quat } = $derived(chipPose(o))}
+  <OverflowChip count={o.count} angle={chipAngle(o.dir)} {pos} {quat} bg={themeVars.bg} ink={INK} />
 {/each}

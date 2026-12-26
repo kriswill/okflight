@@ -56,8 +56,15 @@ tags: red, blue`,
     writeFileSync(join(root, "external.md"), "---\ntype: Topic\n---\nexternal content");
     const run = Bun.spawnSync([process.execPath, join(import.meta.dir, "../viz.ts")], { cwd: root });
     if (run.exitCode) throw new Error(run.stderr.toString());
-    expect(run.stderr.toString()).not.toContain("state_referenced_locally");
+    const diagnostics = run.stderr.toString();
+    expect(diagnostics).not.toContain("state_referenced_locally");
+    expect(
+      diagnostics
+        .split("\n")
+        .filter((line) => line.startsWith("https://svelte.dev/e/") && line.endsWith("_deprecated")),
+    ).toEqual([]);
     const html = readFileSync(join(kb, "viz.html"), "utf8");
+    expect(html.startsWith("<!doctype html>")).toBe(true);
     const raw: RawData = JSON.parse(html.match(/<script id="data" type="application\/json">(.*?)<\/script>/s)![1]!);
     return { html, model: buildModel(raw) };
   } finally {
@@ -72,9 +79,12 @@ test("root identity reaches the page and About as text, separate from viewer not
   expect(model.displayName).toBe("A & B");
   const settings = mount(Settings, { target: document.body, props: { viz: createVizState(model) } });
   try {
+    flushSync();
     document.querySelector<HTMLElement>("#settings")!.click();
     flushSync();
-    document.querySelector<HTMLElement>(".preferences .about")!.click();
+    const menu = document.querySelector<HTMLDialogElement>('dialog[aria-label="Settings"]')!;
+    expect(menu.open).toBe(true);
+    menu.querySelector<HTMLButtonElement>(".preferences .about")!.click();
     flushSync();
     const dialog = document.querySelector("dialog.overlay")!;
     expect(dialog.textContent).toContain("<b>scope</b>");

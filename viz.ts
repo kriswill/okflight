@@ -15,7 +15,7 @@ import {
   extractLinks,
   firstHeading,
   idsByBasename,
-  indexBlurb,
+  indexIntroduction,
   isExternal,
   linkFieldValues,
   nowISO,
@@ -186,21 +186,12 @@ const indexLinks = (body: string, rel: string): RootLink[] => {
   return links;
 };
 
-// Descriptions come from the index's hand-written blurb (the only prose
-// `okf index` preserves on sub-bundles), first sentence — the same string
-// parent listings display for the directory.
-const firstSentence = (s: string) =>
-  s
-    .split(/(?<=\.)\s/)[0]!
-    .replace(/\n/g, " ")
-    .trim();
-
 let root: RootDoc | null = null;
 if (rootDoc) {
   const doc = rootDoc;
   root = {
     title: str(doc.fm, "title") || "",
-    desc: str(doc.fm, "description") || firstSentence(indexBlurb(doc.body)),
+    desc: str(doc.fm, "description") || indexIntroduction(doc.body).summary,
     license: str(doc.fm, "license") || undefined,
     body: doc.body,
     links: indexLinks(doc.body, "index.md"),
@@ -213,13 +204,13 @@ for (const rel of docs) {
   const doc = parseDoc(bundle, rel);
   const path = rel.slice(0, -"/index.md".length);
   const base = path.split("/").pop()!;
-  // `okf index` regenerates the H1 as the bare dir name and drops sub-bundle
-  // frontmatter, so an H1 only counts as a title when it says something the
+  // `okf index` regenerates the H1 as the bare dir name, so an H1
+  // only counts as a title when it says something the
   // slug doesn't; otherwise prettify the slug.
   const h1 = firstHeading(doc.body);
   bundles[path] = {
     title: str(doc.fm, "title") ?? (h1 && h1 !== base ? h1 : titleFromSlug(base)),
-    desc: str(doc.fm, "description") ?? firstSentence(indexBlurb(doc.body)),
+    desc: str(doc.fm, "description") ?? indexIntroduction(doc.body).summary,
     body: doc.body,
     // A self-link would render a dir card pointing at its own focus — drop it.
     links: indexLinks(doc.body, rel).filter((l) => !(l.kind === "dir" && l.path === path)),

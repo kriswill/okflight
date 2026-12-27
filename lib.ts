@@ -338,8 +338,12 @@ export function resolvePathFieldLenient(
 /** Lines of a markdown body with fenced code blocks blanked (kept as empty
  *  strings so line indices survive). */
 export function proseLines(body: string, migration = false): string[] {
+  return scanProse(body, migration).lines;
+}
+
+function scanProse(body: string, migration = false) {
   let fence = "";
-  return body.split("\n").map((line) => {
+  const lines = body.split("\n").map((line) => {
     const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line.replace(/\r$/, ""));
     if (fence) {
       if (marker && marker[1]!.startsWith(fence) && !marker[2]!.trim()) fence = "";
@@ -351,6 +355,7 @@ export function proseLines(body: string, migration = false): string[] {
     }
     return migration && /^(?: {4}|\t)/.test(line) ? "" : line;
   });
+  return { lines, fence };
 }
 
 /** The text of a markdown list item (`- text`, `* text`, `+ text`), trimmed;
@@ -576,15 +581,28 @@ export function resolveLink(
   return rel;
 }
 
-/** The hand-written blurb of an index.md body: prose between the top and
- *  the first heading (the `# title` line itself excluded). index-gen
- *  preserves it across regenerations and parent listings show it as the
- *  directory's description, so it is the durable description source. */
-export function indexBlurb(body: string): string {
-  return body
-    .replace(/^\s*# .*\n/, "")
-    .split(/^#{1,6} /m)[0]!
-    .trim();
+/** The writer needs the original Markdown, not the abbreviated text used
+ * by parent listings and cards. Locate boundaries on the fence-aware view
+ * but copy the passage from the source, including indentation and CRLF. */
+export function indexIntroduction(body: string) {
+  const source = body.split("\n");
+  const { lines, fence } = scanProse(body);
+  let start = 0;
+  while (start < source.length && !source[start]!.trim()) start++;
+  if (lines[start]?.startsWith("# ")) start++;
+  while (start < source.length && !source[start]!.trim()) start++;
+  let end = start;
+  while (end < lines.length && !/^#{1,6} /.test(lines[end]!)) end++;
+  const unclosedFence = end === lines.length && !!fence;
+  while (end > start && !source[end - 1]!.trim()) end--;
+  const passage = source.slice(start, end).join("\n").replace(/\r$/, "");
+  const prose = lines
+    .slice(start, end)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join(" ");
+  const stop = prose.indexOf(". ");
+  return { passage, summary: stop < 0 ? prose : prose.slice(0, stop + 1), unclosedFence };
 }
 
 /** First ATX `# heading` text in a markdown body, skipping fenced code

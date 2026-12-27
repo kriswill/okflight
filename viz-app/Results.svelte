@@ -16,15 +16,17 @@
   }
 </script>
 
-{#snippet highlighted(text: string)}{@const pieces = highlight(text)}{pieces[0]}{#if pieces[1]}<mark>{pieces[1]}</mark
-    >{pieces[2]}{/if}{/snippet}
+{#snippet highlighted(text: string)}
+  {const [before, match, after] = $derived(highlight(text))}
+  {before}{#if match}<mark>{match}</mark>{after}{/if}
+{/snippet}
 <nav id="results" aria-label="Bundle search results">
   {#if viz.excludedHits}<button onclick={() => viz.resetFilters()}>Show {viz.excludedHits} hidden by filters</button
     >{/if}
   {#each viz.searchHits as hit (hit.kind + ":" + hit.id)}
     <button
       style:--dot={hit.kind === "concept" ? viz.colorOf(hit.type) : "var(--ink-muted)"}
-      class:current={hit.kind === "concept" && viz.selectedConcept?.id === hit.id}
+      class={{ current: hit.kind === "concept" && viz.selectedConcept?.id === hit.id }}
       data-hit={hit.kind + ":" + hit.id}
       onclick={(e) => viz.openHit(hit, e.detail === 0 ? "result" : "pointer")}
     >

@@ -93,8 +93,7 @@
   <button
     bind:this={trigger}
     title="Filters"
-    class="filters"
-    class:active
+    class={["filters", { active }]}
     aria-label="Filters"
     aria-haspopup="dialog"
     aria-expanded={open}
@@ -163,7 +162,7 @@
     {:else if viz.phone}<p>Choose one or more. Leave empty to show all.</p>{/if}
     {#each groups as group}
       {#if group.name}
-        {@const selected = group.members.filter((t) => chosen.includes(t)).length}
+        {const selected = $derived(group.members.filter((t) => chosen.includes(t)).length)}
         <button
           class="type-group"
           aria-pressed={selected === 0 ? false : selected === group.members.length ? true : "mixed"}
@@ -173,11 +172,11 @@
       {/if}
       <div class="chips" style:--rows={Math.max(1, Math.ceil(group.members.length / 2))}>
         {#each group.members as t (t)}
-          {@const checked = chosen.includes(t)}
-          {@const matches = !viz.phone && open ? (viz.availableByType.get(t) ?? 0) : null}
+          {const checked = $derived(chosen.includes(t))}
+          {const matches = $derived(!viz.phone && open ? (viz.availableByType.get(t) ?? 0) : null)}
           <button
             data-type={t}
-            class:empty={matches === 0 && !checked}
+            class={{ empty: matches === 0 && !checked }}
             aria-pressed={checked}
             style:--dot={viz.colorOf(t)}
             onclick={() => toggle([t])}

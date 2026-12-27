@@ -20,7 +20,7 @@
   <a
     href="#{encodeHash({ kind: 'concept', id: n.id })}"
     data-id={n.id}
-    class:selected={n.id === focusedId}
+    class={{ selected: n.id === focusedId }}
     aria-current={n.id === focusedId ? "true" : undefined}
     onclick={(e) => {
       e.preventDefault();
@@ -32,7 +32,7 @@
 {#snippet branch(t: ConceptTree, parent?: ConceptTree, index = 0)}
   <div class="tnode" style="--dot:{viz.colorOf(t.node.type)}">
     {#if parent}
-      {@const next = parent.children[index + 1]}
+      {const next = $derived(parent.children[index + 1])}
       <!-- Each child owns the incoming segment and elbow. The next child's
            color starts at the fork and runs past any expanded descendants. -->
       <svg class="stem" aria-hidden="true">

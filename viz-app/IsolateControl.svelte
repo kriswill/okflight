@@ -11,20 +11,18 @@
   <div id="isolate">
     <span class="hint">neighbors</span>
     <button
-      class="seg"
-      class:active={viz.isolateDepth === 2}
+      class={["seg", { active: viz.isolateDepth === 2 }]}
       onclick={() => viz.setIsolate(viz.isolateDepth === 2 ? 0 : 2)}
     >
       2-hop
     </button>
     <button
-      class="seg"
-      class:active={viz.isolateDepth === 1}
+      class={["seg", { active: viz.isolateDepth === 1 }]}
       onclick={() => viz.setIsolate(viz.isolateDepth === 1 ? 0 : 1)}
     >
       1-hop
     </button>
-    <button class="seg" class:active={viz.isolateDepth === 0} onclick={() => viz.setIsolate(0)}>off</button>
+    <button class={["seg", { active: viz.isolateDepth === 0 }]} onclick={() => viz.setIsolate(0)}>off</button>
   </div>
 {/if}
 

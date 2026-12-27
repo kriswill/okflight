@@ -5,20 +5,18 @@
 </script>
 
 {#if viz.hover}
-  {@const h = viz.hover}
+  {const h = $derived(viz.hover)}
   {#if "title" in h}
     <div
       id="tip"
-      class="marker"
-      class:left={h.left}
-      class:above={h.above}
+      class={["marker", { left: h.left, above: h.above }]}
       style="left:{h.x}px; top:{h.y}px; max-width:min(320px, {h.room}px)"
     >
       <b>{h.title}</b><span class="t">{h.type}</span>
     </div>
   {:else}
-    {@const n = viz.model.nodes[h.i]}
-    <div id="tip" style="left:{viz.hover.x}px; top:{viz.hover.y}px">
+    {const n = $derived(viz.model.nodes[h.i])}
+    <div id="tip" style="left:{h.x}px; top:{h.y}px">
       <b>{n.title}</b><span class="t">{n.type}</span>
       <div class="d">{n.desc}</div>
     </div>

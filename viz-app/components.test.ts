@@ -1136,6 +1136,12 @@ test("file search shows escaped source as literal text, without highlighter wrap
   expect(excerpt.textContent).toBe("before <em>needle</em> &lt; example after");
   expect(excerpt.querySelector("em, a, span")).toBeNull();
   expect(excerpt.querySelector("mark")?.textContent).toBe("needle");
+  // Keep the keyed row mounted: the highlight must follow the new query.
+  viz.query = "example";
+  flushSync();
+  expect(document.querySelector("#results button div")).toBe(excerpt);
+  expect(excerpt.textContent).toBe("before <em>needle</em> &lt; example after");
+  expect(excerpt.querySelector("mark")?.textContent).toBe("example");
   viz.query = "noopener";
   flushSync();
   expect(viz.searchHits).toHaveLength(0);

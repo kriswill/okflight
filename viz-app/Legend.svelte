@@ -16,8 +16,7 @@
 
 {#snippet typeRow(t: string)}
   <div
-    class="leg"
-    class:off={viz.hidden.has(t)}
+    class={["leg", { off: viz.hidden.has(t) }]}
     role="button"
     tabindex="0"
     title="click toggles · alt-click isolates"
@@ -58,8 +57,7 @@
     {#each viz.model.groupOrder as g (g)}
       <div class="grp">
         <div
-          class="leg-group"
-          class:off={groupOff(g)}
+          class={["leg-group", { off: groupOff(g) }]}
           role="button"
           tabindex="0"
           title="click toggles the group · alt-click isolates it"

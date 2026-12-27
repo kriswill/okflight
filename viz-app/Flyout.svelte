@@ -50,7 +50,7 @@
 <svelte:window onresize={position} />
 <dialog
   bind:this={sheet}
-  class:compact
+  class={{ compact }}
   aria-label={title}
   {onclose}
   onclick={(e) => {

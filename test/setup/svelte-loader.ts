@@ -3,9 +3,22 @@
 // there is no bundler here to collect virtual CSS modules.
 import { readFileSync } from "fs";
 import { plugin } from "bun";
+import { join, sep } from "node:path";
 import { sveltePlugin } from "../../viz-app/svelte-plugin";
 
-plugin(sveltePlugin({ dev: true, css: "injected" }));
+// Some components are mounted only in component tests, not in the viewer bundle.
+const viewerDir = join(import.meta.dir, "../../viz-app") + sep;
+plugin(
+  sveltePlugin({
+    dev: true,
+    css: "injected",
+    onWarn(warning, path) {
+      const message = `svelte: ${path}:${warning.start?.line ?? 0}:${warning.start?.column ?? 0} ${warning.message}`;
+      if (path.startsWith(viewerDir) && warning.code.endsWith("_deprecated")) throw new Error(message);
+      console.warn(message);
+    },
+  }),
+);
 
 plugin({
   name: "svelte-client-entries",

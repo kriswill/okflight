@@ -22,16 +22,14 @@
 <div id="viewtoggle">
   <div class="row modes" role="group" aria-label="View">
     <button
-      class="seg"
-      class:active={viz.viewMode === "cards"}
+      class={["seg", { active: viz.viewMode === "cards" }]}
       aria-pressed={viz.viewMode === "cards"}
       onclick={() => viz.setViewMode("cards")}
       ><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5h6v10H2z M12 3h6v5h-6z M12 12h6v5h-6z" /></svg
       >cards</button
     >
     <button
-      class="seg"
-      class:active={viz.viewMode === "graph"}
+      class={["seg", { active: viz.viewMode === "graph" }]}
       aria-label="3D graph"
       aria-pressed={viz.viewMode === "graph"}
       onclick={() => viz.setViewMode("graph")}
@@ -54,24 +52,21 @@
           <div class="row" id="flow"
             ><span>Direction</span>
             <button
-              class="seg"
+              class={["seg", { active: viz.cardFlow === "h" }]}
               aria-label="Left to right"
               aria-pressed={viz.cardFlow === "h"}
-              class:active={viz.cardFlow === "h"}
               onclick={() => viz.setCardFlow("h")}>→</button
             >
             <button
-              class="seg"
+              class={["seg", { active: viz.cardFlow === "v" }]}
               aria-label="Top to bottom"
               aria-pressed={viz.cardFlow === "v"}
-              class:active={viz.cardFlow === "v"}
               onclick={() => viz.setCardFlow("v")}>↓</button
             >
           </div>
           <div class="row" id="hops"
             ><span>Connections</span>{#each [2, 1] as const as n}<button
-                class="seg"
-                class:active={viz.cardsDepth === n}
+                class={["seg", { active: viz.cardsDepth === n }]}
                 aria-pressed={viz.cardsDepth === n}
                 onclick={() => viz.setIsolate(n)}>{n}-hop</button
               >{/each}</div
@@ -81,8 +76,7 @@
               <span>Second hop</span>
               {#each ["auto", "labels", "compact"] as const as mode}
                 <button
-                  class="seg"
-                  class:active={viz.secondHop === mode}
+                  class={["seg", { active: viz.secondHop === mode }]}
                   aria-pressed={viz.secondHop === mode}
                   onclick={() => viz.setSecondHop(mode)}>{mode}</button
                 >

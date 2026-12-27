@@ -77,8 +77,7 @@
     {#if m.licenses.length}
       <div class="tabs" role="tablist" aria-label="About sections">
         <button
-          class="seg"
-          class:active={tab === "info"}
+          class={["seg", { active: tab === "info" }]}
           role="tab"
           aria-selected={tab === "info"}
           onclick={() => (tab = "info")}
@@ -97,8 +96,7 @@
           About
         </button>
         <button
-          class="seg"
-          class:active={tab === "licenses"}
+          class={["seg", { active: tab === "licenses" }]}
           role="tab"
           aria-selected={tab === "licenses"}
           onclick={() => (tab = "licenses")}

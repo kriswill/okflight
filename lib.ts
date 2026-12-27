@@ -338,19 +338,26 @@ export function resolvePathFieldLenient(
 /** Lines of a markdown body with fenced code blocks blanked (kept as empty
  *  strings so line indices survive). */
 export function proseLines(body: string, migration = false): string[] {
+  return scanProse(body, migration ? "migration" : "links").lines;
+}
+
+function scanProse(body: string, mode: "links" | "migration" | "index") {
   let fence = "";
-  return body.split("\n").map((line) => {
+  const lines = body.split("\n").map((line) => {
     const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line.replace(/\r$/, ""));
     if (fence) {
       if (marker && marker[1]!.startsWith(fence) && !marker[2]!.trim()) fence = "";
       return "";
     }
-    if (marker) {
+    // A backtick fence cannot contain another backtick in its info string.
+    // Keep the existing link and migration scans independent of index parsing.
+    if (marker && !(mode === "index" && marker[1]!.startsWith("`") && marker[2]!.includes("`"))) {
       fence = marker[1]!;
       return "";
     }
-    return migration && /^(?: {4}|\t)/.test(line) ? "" : line;
+    return mode === "migration" && /^(?: {4}|\t)/.test(line) ? "" : line;
   });
+  return { lines, fence };
 }
 
 /** The text of a markdown list item (`- text`, `* text`, `+ text`), trimmed;
@@ -576,15 +583,45 @@ export function resolveLink(
   return rel;
 }
 
-/** The hand-written blurb of an index.md body: prose between the top and
- *  the first heading (the `# title` line itself excluded). index-gen
- *  preserves it across regenerations and parent listings show it as the
- *  directory's description, so it is the durable description source. */
-export function indexBlurb(body: string): string {
-  return body
-    .replace(/^\s*# .*\n/, "")
-    .split(/^#{1,6} /m)[0]!
-    .trim();
+/** The writer needs the original Markdown, not the abbreviated text used
+ * by parent listings and cards. Locate boundaries on the fence-aware view
+ * but copy the passage from the source, including indentation and CRLF. */
+export function indexIntroduction(body: string) {
+  const source = body.split("\n");
+  const { lines, fence } = scanProse(body, "index");
+  let start = 0;
+  while (start < source.length && !source[start]!.trim()) start++;
+  if (/^ {0,3}#[ \t]/.test(lines[start] ?? "")) start++;
+  while (start < source.length && !source[start]!.trim()) start++;
+  let end = start;
+  while (end < lines.length && !/^ {0,3}#{1,6}[ \t]/.test(lines[end]!)) end++;
+  // The flat fence scanner does not parse list containers. An indented
+  // heading in such an example may be code, not the end of the passage.
+  const listFence = lines.slice(start, end).some((line) => {
+    const text = line.trimStart();
+    const item = text.replace(/^(?:(?:[-+*]|[0-9]{1,9}[.)])[ \t]+)+/, "");
+    if (item === text) return false;
+    return item.startsWith("~~~") || (item.startsWith("```") && !item.replace(/^`+/, "").includes("`"));
+  });
+  const rewriteError = listFence
+    ? "list-prefixed code fence"
+    : end === lines.length && fence
+      ? "unclosed code fence"
+      : null;
+  while (end > start && !source[end - 1]!.trim()) end--;
+  const passage = source.slice(start, end).join("\n").replace(/\r$/, "");
+  // Indentation starts code only outside a running paragraph.
+  const words: string[] = [];
+  let inParagraph = false;
+  for (const line of lines.slice(start, end)) {
+    if (!inParagraph && /^(?: {4}|\t)/.test(line)) continue;
+    const text = line.trim();
+    inParagraph = !!text;
+    if (text) words.push(text);
+  }
+  const prose = words.join(" ");
+  const stop = prose.search(/\.\s/);
+  return { passage, summary: stop < 0 ? prose : prose.slice(0, stop + 1), rewriteError };
 }
 
 /** First ATX `# heading` text in a markdown body, skipping fenced code

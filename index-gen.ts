@@ -1,25 +1,21 @@
 // Regenerate index.md files throughout the bundle (OKF SPEC §8:
 // progressive disclosure — one directory level at a time).
 //
-// Hand-maintained parts are preserved on regeneration:
-//   - the bundle-root index.md frontmatter (okf_version etc.)
-//   - each index.md's "blurb": prose between the top of the body and the
-//     first `# ` heading, used as the directory's description in its parent.
-// Everything from the first heading down is regenerated.
+// Preserve each index's frontmatter and introduction. The title and
+// sections after the introduction are generated, not hand-maintained.
 
 import { existsSync, readdirSync, readFileSync, lstatSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { loadContext } from "./config-cli";
 import {
   fmToYaml,
-  indexBlurb,
+  indexIntroduction,
   OKF_VERSION,
   parseDoc,
   parseFrontmatter,
   statusOf,
   str,
   titleFromSlug,
-  type FM,
 } from "./lib";
 
 const { bundle, cfg } = loadContext();
@@ -28,7 +24,7 @@ const reserved = new Set(["index.md", "log.md", ...cfg.profile.reservedFiles]);
 
 interface DirInfo {
   rel: string;
-  blurb: string;
+  summary: string;
 }
 
 const segment = (s: string) =>
@@ -42,21 +38,25 @@ function listDir(absDir: string) {
   return { dirs, mds };
 }
 
-function existingBlurbAndFm(absIndex: string): { blurb: string; fm: FM | null; fmError: string | null } {
-  if (!existsSync(absIndex)) return { blurb: "", fm: null, fmError: null };
-  const { fm, fmError, body } = parseFrontmatter(readFileSync(absIndex, "utf8"));
-  return { blurb: indexBlurb(body), fm, fmError };
-}
-
-function genDir(relDir: string): DirInfo {
+// Finish parsing the whole bundle before overwriting even the first index.
+const planned = new Map<string, string>();
+function planDir(relDir: string): DirInfo {
   const absDir = join(bundle, relDir);
   const { dirs, mds } = listDir(absDir);
-  const children = dirs.map((d) => genDir(relDir ? `${relDir}/${d}` : d));
+  const children = dirs.map((d) => planDir(relDir ? `${relDir}/${d}` : d));
 
   const absIndex = join(absDir, "index.md");
   if (lstatSync(absIndex, { throwIfNoEntry: false })?.isSymbolicLink())
     throw new Error(`Refusing linked index: ${absIndex}`);
-  const { blurb, fm, fmError } = existingBlurbAndFm(absIndex);
+  const raw = existsSync(absIndex) ? readFileSync(absIndex, "utf8") : "";
+  const { fm, fmError, body } = parseFrontmatter(raw);
+  if (fmError) throw new Error(`index-gen: ${absIndex} frontmatter is malformed (${fmError}); fix it and re-run`);
+  const { passage, summary, rewriteError } = indexIntroduction(body);
+  if (rewriteError)
+    throw new Error(
+      `index-gen: ${rewriteError} in ${absIndex}; move the example into a closed, standalone fence and re-run`,
+    );
+  const eol = raw.split("\n", 1)[0]!.endsWith("\r") ? "\r\n" : "\n";
 
   const conceptLines = mds.flatMap((f) => {
     const doc = parseDoc(bundle, relDir ? `${relDir}/${f}` : f);
@@ -70,38 +70,28 @@ function genDir(relDir: string): DirInfo {
   });
   const dirLines = children.map((c) => {
     const name = c.rel.split("/").pop()!;
-    const firstSentence = c.blurb
-      .split(/(?<=\.)\s/)[0]
-      .replace(/\n/g, " ")
-      .trim();
-    return `* [${name}](${segment(name)}/index.md)${firstSentence ? ` - ${firstSentence}` : ""}`;
+    return `* [${name}](${segment(name)}/index.md)${c.summary ? ` - ${c.summary}` : ""}`;
   });
 
   const isRoot = relDir === "";
   const parts: string[] = [];
-  if (isRoot) {
-    // The root frontmatter is preserved verbatim — if it won't parse, bail
-    // rather than silently overwrite it with a stub.
-    if (fmError) {
-      console.error(
-        `index-gen: ${cfg.viz.bundle.dir}/index.md frontmatter is malformed (${fmError}); fix it and re-run`,
-      );
-      process.exit(1);
-    }
-    if (fm) {
-      const raw = readFileSync(absIndex, "utf8");
-      parts.push(raw.slice(0, raw.length - parseFrontmatter(raw).body.length));
-    } else if (!existsSync(absIndex) && !readdirSync(absDir).length) parts.push(fmToYaml({ okf_version: OKF_VERSION }));
-  }
-  parts.push(`# ${isRoot ? bundleName : relDir.split("/").pop()!}\n`);
-  if (blurb) parts.push(blurb + "\n");
-  if (conceptLines.length) parts.push(`## Concepts\n\n${conceptLines.join("\n")}\n`);
-  if (dirLines.length) parts.push(`## Subdirectories\n\n${dirLines.join("\n")}\n`);
+  if (fm) {
+    const header = raw.slice(0, raw.length - body.length);
+    parts.push(header.endsWith("\n") ? header : header + eol);
+  } else if (isRoot && !existsSync(absIndex) && !readdirSync(absDir).length)
+    parts.push(fmToYaml({ okf_version: OKF_VERSION }));
+  parts.push(`# ${isRoot ? bundleName : relDir.split("/").pop()!}${eol}`);
+  if (passage) parts.push(passage + eol);
+  if (conceptLines.length) parts.push(["## Concepts", "", ...conceptLines, ""].join(eol));
+  if (dirLines.length) parts.push(["## Subdirectories", "", ...dirLines, ""].join(eol));
 
-  writeFileSync(absIndex, parts.join("\n"));
-  console.log(`  ~ ${relDir ? relDir + "/" : ""}index.md`);
-  return { rel: relDir, blurb };
+  planned.set(relDir ? `${relDir}/index.md` : "index.md", parts.join(eol));
+  return { rel: relDir, summary };
 }
 
-genDir("");
+planDir("");
+for (const [rel, content] of planned) {
+  writeFileSync(join(bundle, rel), content);
+  console.log(`  ~ ${rel}`);
+}
 console.log("index-gen: done");

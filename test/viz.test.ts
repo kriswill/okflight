@@ -20,8 +20,17 @@ function build(version: string, display = "") {
     );
     const doc = (name: string, fields = "", body = "") =>
       writeFileSync(join(kb, name + ".md"), `---\ntype: Topic\n${fields}\n---\n${body}`);
-    doc("index", `okf_version: "${version}"\ntitle: A & B\ndescription: <b>scope</b>\nlicense: CC-BY-4.0`);
-    for (const name of ["nested/index", "nested/log", "log", "extra"]) doc(name);
+    doc(
+      "index",
+      `okf_version: "${version}"\ntitle: A & B\ndescription: <b>scope</b>\nlicense: CC-BY-4.0`,
+      "# Team\n\nFallback.",
+    );
+    doc(
+      "nested/index",
+      "",
+      "# Nested\r\n\r\n```sh\r\n# comment\r\n```\r\nA wrapped\r\nintroduction. More prose.\r\n## Concepts\r\n",
+    );
+    for (const name of ["nested/log", "log", "extra"]) doc(name);
     writeFileSync(join(kb, "README.md"), "# Intro");
     writeFileSync(join(kb, "notes.md"), "---\ntitle: Note\n---\n");
     writeFileSync(join(kb, "blank.md"), '---\ntype: " "\n---\n');
@@ -73,6 +82,11 @@ tags: red, blue`,
 }
 
 const { html, model } = build("0.3");
+
+test("bundle cards use explicit descriptions or the introduction's first prose sentence", () => {
+  expect(model.root?.desc).toBe("<b>scope</b>");
+  expect(model.bundles.nested?.desc).toBe("A wrapped introduction.");
+});
 
 test("root identity reaches the page and About as text, separate from viewer notices", () => {
   expect(html.match(/<title>(.*?)<\/title>/)?.[1]).toBe("A &amp; B — OKF knowledge graph");

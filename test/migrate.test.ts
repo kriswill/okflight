@@ -312,6 +312,126 @@ describe("okf migrate (driver)", () => {
     const indented = "## Citations\n\n    - [Code](code.md)\n\n- [A](a.md)\n";
     expect(migrateDoc({ type: "Note" }, indented, BY)!.body).toContain("    - [Code](code.md)");
   });
+  for (const eol of ["\n", "\r\n"]) {
+    for (const fence of ["", "```", "~~~~"]) {
+      test(`index preserves root and nested introductions on the first rewrite (${eol.length === 1 ? "LF" : "CRLF"}, ${fence || "plain"})`, () => {
+        const { root, put, get } = workspace();
+        const meta = ["---", "title: Team # retain", "okf_version: '0.3'", "---", ""].join(eol);
+        const passage = [
+          "A wrapped",
+          "introduction.  ",
+          ...(fence ? [`${fence}sh`, "# comment", "## Concepts", fence] : []),
+          "More prose.",
+        ].join(eol);
+        for (const dir of ["", "nested/"]) {
+          put(
+            dir + "index.md",
+            (dir ? "" : meta) + ["# Title", "", passage, "", "## Concepts", "", "stale", ""].join(eol),
+          );
+          put(dir + "topic.md", "---\ntype: Note\ntitle: Fresh\n---\n");
+        }
+        expect(run(root, "index").code).toBe(0);
+        const first = [get("index.md"), get("nested/index.md")];
+        expect(first[0]!.startsWith(meta)).toBe(true);
+        for (const output of first) {
+          expect(output).toContain(passage);
+          expect(output).not.toContain("stale");
+          expect(output.split("* [Fresh](topic.md)")).toHaveLength(2);
+        }
+        expect(first[0]).toContain("* [nested](nested/index.md) - A wrapped introduction.");
+        expect(run(root, "index").code).toBe(0);
+        expect([get("index.md"), get("nested/index.md")]).toEqual(first);
+      });
+    }
+  }
+
+  test("index preserves nested metadata, Markdown indentation and hard breaks", () => {
+    const { root, put, get } = workspace();
+    const meta = "---\ndescription: Handwritten # retain\n---\n";
+    const passage = "    # indented example\n\nAfterwards.  ";
+    put("nested/index.md", `${meta}\n# nested\n\n${passage}\n\n## Old\n`);
+    expect(run(root, "index").code).toBe(0);
+    expect(get("nested/index.md")).toBe(`${meta}\n# nested\n\n${passage}\n`);
+    expect(get("index.md")).toContain("* [nested](nested/index.md) - Afterwards.\n");
+  });
+
+  test("a backtick span cannot hide the opener of a later fenced example", () => {
+    const passage = "```inline```\n\n```\n# example\n```\nKeep me.";
+    const { root, get } = workspace(`# kb\n\n${passage}\n\n## Concepts\n`);
+    expect(run(root, "index").code).toBe(0);
+    const first = get("index.md");
+    expect(first).toContain(passage);
+    expect(run(root, "index").code).toBe(0);
+    expect(get("index.md")).toBe(first);
+  });
+
+  test("index recognizes indented headings, not indented paragraph continuations", () => {
+    const { root, get, put } = workspace();
+    put("nested/index.md", "  # Team\n\nThe\n    introduction.\n\n   ##\tOld\n\nstale\n");
+    expect(run(root, "index").code).toBe(0);
+    expect(get("nested/index.md")).toBe("# nested\n\nThe\n    introduction.\n");
+    expect(get("index.md")).toContain("* [nested](nested/index.md) - The introduction.\n");
+  });
+
+  test("a tab also separates sentences in listing summaries", () => {
+    const { root, get, put } = workspace();
+    put("nested/index.md", "# Team\n\nFirst.\tSecond.\n");
+    expect(run(root, "index").code).toBe(0);
+    expect(get("index.md")).toContain("* [nested](nested/index.md) - First.\n");
+  });
+
+  for (const eol of ["\n", "\r\n"])
+    test(`metadata without a final newline is stable (${eol.length === 1 ? "LF" : "CRLF"})`, () => {
+      const { root, get, put } = workspace();
+      const meta = ["---", "title: Team", "---"].join(eol);
+      put("nested/index.md", meta);
+      expect(run(root, "index").code).toBe(0);
+      const first = get("nested/index.md");
+      expect(first.startsWith(meta)).toBe(true);
+      expect(run(root, "index").code).toBe(0);
+      expect(get("nested/index.md")).toBe(first);
+    });
+
+  test("index refuses list-prefixed fences before an indented example can be mistaken for a section", () => {
+    const { root, put, get } = workspace("# kb\n\nKeep root.\n");
+    for (const [bullet, fence] of [
+      ["-", "~~~"],
+      ["1.", "```"],
+      ["2)", "~~~~"],
+    ]) {
+      const child = `# nested\n\n${bullet} ${fence}sh\n  # example\n  ${fence}\n\nKeep me.\n\n## Concepts\n`;
+      put("nested/index.md", child);
+      const result = run(root, "index");
+      expect(get("nested/index.md")).toBe(child);
+      expect(get("index.md")).toBe("# kb\n\nKeep root.\n");
+      expect(result.code).not.toBe(0);
+      expect(result.out).toContain("list-prefixed code fence");
+    }
+  });
+
+  test("inline spans and list examples inside standalone fences are safe to regenerate", () => {
+    const passage = "- ```inline```\n\n````md\n- ~~~sh\n  # example\n  ~~~\n````\n\nKeep me.";
+    const { root, get } = workspace(`# kb\n\n${passage}\n\n## Old\n`);
+    expect(run(root, "index").code).toBe(0);
+    expect(get("index.md")).toContain(passage);
+  });
+
+  test("index refuses ambiguous input before rewriting any other index", () => {
+    const original = "# kb\n\nIntro\n```sh\n# still code\n";
+    const { root, put, get } = workspace(original);
+    const child = "# nested\n\nKeep.\n\n## Old\n";
+    put("nested/index.md", child);
+    const failed = run(root, "index");
+    expect(failed.code).not.toBe(0);
+    expect(failed.out).toContain("unclosed code fence");
+    expect(get("index.md")).toBe(original);
+    expect(get("nested/index.md")).toBe(child);
+    const invalid = "---\ntitle: [\n---\n# nested\n";
+    put("nested/index.md", invalid);
+    expect(run(root, "index").out).toContain("frontmatter is malformed");
+    expect(get("nested/index.md")).toBe(invalid);
+  });
+
   test("index does not stamp a bundle whose only concept is hidden from listings", () => {
     const { root, put, get } = workspace();
     rmSync(join(root, "kb/nested"), { recursive: true });

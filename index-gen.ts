@@ -72,8 +72,10 @@ function planDir(relDir: string): DirInfo {
 
   const isRoot = relDir === "";
   const parts: string[] = [];
-  if (fm) parts.push(raw.slice(0, raw.length - body.length));
-  else if (isRoot && !existsSync(absIndex) && !readdirSync(absDir).length)
+  if (fm) {
+    const header = raw.slice(0, raw.length - body.length);
+    parts.push(header.endsWith("\n") ? header : header + eol);
+  } else if (isRoot && !existsSync(absIndex) && !readdirSync(absDir).length)
     parts.push(fmToYaml({ okf_version: OKF_VERSION }));
   parts.push(`# ${isRoot ? bundleName : relDir.split("/").pop()!}${eol}`);
   if (passage) parts.push(passage + eol);

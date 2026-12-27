@@ -338,10 +338,10 @@ export function resolvePathFieldLenient(
 /** Lines of a markdown body with fenced code blocks blanked (kept as empty
  *  strings so line indices survive). */
 export function proseLines(body: string, migration = false): string[] {
-  return scanProse(body, migration).lines;
+  return scanProse(body, migration ? "migration" : "links").lines;
 }
 
-function scanProse(body: string, migration = false) {
+function scanProse(body: string, mode: "links" | "migration" | "index") {
   let fence = "";
   const lines = body.split("\n").map((line) => {
     const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line.replace(/\r$/, ""));
@@ -349,11 +349,13 @@ function scanProse(body: string, migration = false) {
       if (marker && marker[1]!.startsWith(fence) && !marker[2]!.trim()) fence = "";
       return "";
     }
-    if (marker) {
+    // A backtick fence cannot contain another backtick in its info string.
+    // Keep the existing link and migration scans independent of index parsing.
+    if (marker && !(mode === "index" && marker[1]!.startsWith("`") && marker[2]!.includes("`"))) {
       fence = marker[1]!;
       return "";
     }
-    return migration && /^(?: {4}|\t)/.test(line) ? "" : line;
+    return mode === "migration" && /^(?: {4}|\t)/.test(line) ? "" : line;
   });
   return { lines, fence };
 }
@@ -586,22 +588,27 @@ export function resolveLink(
  * but copy the passage from the source, including indentation and CRLF. */
 export function indexIntroduction(body: string) {
   const source = body.split("\n");
-  const { lines, fence } = scanProse(body);
+  const { lines, fence } = scanProse(body, "index");
   let start = 0;
   while (start < source.length && !source[start]!.trim()) start++;
-  if (lines[start]?.startsWith("# ")) start++;
+  if (/^ {0,3}#[ \t]/.test(lines[start] ?? "")) start++;
   while (start < source.length && !source[start]!.trim()) start++;
   let end = start;
-  while (end < lines.length && !/^#{1,6} /.test(lines[end]!)) end++;
+  while (end < lines.length && !/^ {0,3}#{1,6}[ \t]/.test(lines[end]!)) end++;
   const unclosedFence = end === lines.length && !!fence;
   while (end > start && !source[end - 1]!.trim()) end--;
   const passage = source.slice(start, end).join("\n").replace(/\r$/, "");
-  const prose = lines
-    .slice(start, end)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .join(" ");
-  const stop = prose.indexOf(". ");
+  // Indentation starts code only outside a running paragraph.
+  const words: string[] = [];
+  let inParagraph = false;
+  for (const line of lines.slice(start, end)) {
+    if (!inParagraph && /^(?: {4}|\t)/.test(line)) continue;
+    const text = line.trim();
+    inParagraph = !!text;
+    if (text) words.push(text);
+  }
+  const prose = words.join(" ");
+  const stop = prose.search(/\.\s/);
   return { passage, summary: stop < 0 ? prose : prose.slice(0, stop + 1), unclosedFence };
 }
 

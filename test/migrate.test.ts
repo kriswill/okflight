@@ -352,7 +352,45 @@ describe("okf migrate (driver)", () => {
     put("nested/index.md", `${meta}\n# nested\n\n${passage}\n\n## Old\n`);
     expect(run(root, "index").code).toBe(0);
     expect(get("nested/index.md")).toBe(`${meta}\n# nested\n\n${passage}\n`);
+    expect(get("index.md")).toContain("* [nested](nested/index.md) - Afterwards.\n");
   });
+
+  test("a backtick span cannot hide the opener of a later fenced example", () => {
+    const passage = "```inline```\n\n```\n# example\n```\nKeep me.";
+    const { root, get } = workspace(`# kb\n\n${passage}\n\n## Concepts\n`);
+    expect(run(root, "index").code).toBe(0);
+    const first = get("index.md");
+    expect(first).toContain(passage);
+    expect(run(root, "index").code).toBe(0);
+    expect(get("index.md")).toBe(first);
+  });
+
+  test("index recognizes indented headings, not indented paragraph continuations", () => {
+    const { root, get, put } = workspace();
+    put("nested/index.md", "  # Team\n\nThe\n    introduction.\n\n   ##\tOld\n\nstale\n");
+    expect(run(root, "index").code).toBe(0);
+    expect(get("nested/index.md")).toBe("# nested\n\nThe\n    introduction.\n");
+    expect(get("index.md")).toContain("* [nested](nested/index.md) - The introduction.\n");
+  });
+
+  test("a tab also separates sentences in listing summaries", () => {
+    const { root, get, put } = workspace();
+    put("nested/index.md", "# Team\n\nFirst.\tSecond.\n");
+    expect(run(root, "index").code).toBe(0);
+    expect(get("index.md")).toContain("* [nested](nested/index.md) - First.\n");
+  });
+
+  for (const eol of ["\n", "\r\n"])
+    test(`metadata without a final newline is stable (${eol.length === 1 ? "LF" : "CRLF"})`, () => {
+      const { root, get, put } = workspace();
+      const meta = ["---", "title: Team", "---"].join(eol);
+      put("nested/index.md", meta);
+      expect(run(root, "index").code).toBe(0);
+      const first = get("nested/index.md");
+      expect(first.startsWith(meta)).toBe(true);
+      expect(run(root, "index").code).toBe(0);
+      expect(get("nested/index.md")).toBe(first);
+    });
 
   test("index refuses ambiguous input before rewriting any other index", () => {
     const original = "# kb\n\nIntro\n```sh\n# still code\n";

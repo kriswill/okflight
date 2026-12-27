@@ -51,8 +51,11 @@ function planDir(relDir: string): DirInfo {
   const raw = existsSync(absIndex) ? readFileSync(absIndex, "utf8") : "";
   const { fm, fmError, body } = parseFrontmatter(raw);
   if (fmError) throw new Error(`index-gen: ${absIndex} frontmatter is malformed (${fmError}); fix it and re-run`);
-  const { passage, summary, unclosedFence } = indexIntroduction(body);
-  if (unclosedFence) throw new Error(`index-gen: unclosed code fence in ${absIndex}; fix it and re-run`);
+  const { passage, summary, rewriteError } = indexIntroduction(body);
+  if (rewriteError)
+    throw new Error(
+      `index-gen: ${rewriteError} in ${absIndex}; move the example into a closed, standalone fence and re-run`,
+    );
   const eol = raw.split("\n", 1)[0]!.endsWith("\r") ? "\r\n" : "\n";
 
   const conceptLines = mds.flatMap((f) => {

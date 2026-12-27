@@ -595,7 +595,19 @@ export function indexIntroduction(body: string) {
   while (start < source.length && !source[start]!.trim()) start++;
   let end = start;
   while (end < lines.length && !/^ {0,3}#{1,6}[ \t]/.test(lines[end]!)) end++;
-  const unclosedFence = end === lines.length && !!fence;
+  // The flat fence scanner does not parse list containers. An indented
+  // heading in such an example may be code, not the end of the passage.
+  const listFence = lines.slice(start, end).some((line) => {
+    const text = line.trimStart();
+    const item = text.replace(/^(?:(?:[-+*]|[0-9]{1,9}[.)])[ \t]+)+/, "");
+    if (item === text) return false;
+    return item.startsWith("~~~") || (item.startsWith("```") && !item.replace(/^`+/, "").includes("`"));
+  });
+  const rewriteError = listFence
+    ? "list-prefixed code fence"
+    : end === lines.length && fence
+      ? "unclosed code fence"
+      : null;
   while (end > start && !source[end - 1]!.trim()) end--;
   const passage = source.slice(start, end).join("\n").replace(/\r$/, "");
   // Indentation starts code only outside a running paragraph.
@@ -609,7 +621,7 @@ export function indexIntroduction(body: string) {
   }
   const prose = words.join(" ");
   const stop = prose.search(/\.\s/);
-  return { passage, summary: stop < 0 ? prose : prose.slice(0, stop + 1), unclosedFence };
+  return { passage, summary: stop < 0 ? prose : prose.slice(0, stop + 1), rewriteError };
 }
 
 /** First ATX `# heading` text in a markdown body, skipping fenced code

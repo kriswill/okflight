@@ -392,6 +392,30 @@ describe("okf migrate (driver)", () => {
       expect(get("nested/index.md")).toBe(first);
     });
 
+  test("index refuses list-prefixed fences before an indented example can be mistaken for a section", () => {
+    const { root, put, get } = workspace("# kb\n\nKeep root.\n");
+    for (const [bullet, fence] of [
+      ["-", "~~~"],
+      ["1.", "```"],
+      ["2)", "~~~~"],
+    ]) {
+      const child = `# nested\n\n${bullet} ${fence}sh\n  # example\n  ${fence}\n\nKeep me.\n\n## Concepts\n`;
+      put("nested/index.md", child);
+      const result = run(root, "index");
+      expect(get("nested/index.md")).toBe(child);
+      expect(get("index.md")).toBe("# kb\n\nKeep root.\n");
+      expect(result.code).not.toBe(0);
+      expect(result.out).toContain("list-prefixed code fence");
+    }
+  });
+
+  test("inline spans and list examples inside standalone fences are safe to regenerate", () => {
+    const passage = "- ```inline```\n\n````md\n- ~~~sh\n  # example\n  ~~~\n````\n\nKeep me.";
+    const { root, get } = workspace(`# kb\n\n${passage}\n\n## Old\n`);
+    expect(run(root, "index").code).toBe(0);
+    expect(get("index.md")).toContain(passage);
+  });
+
   test("index refuses ambiguous input before rewriting any other index", () => {
     const original = "# kb\n\nIntro\n```sh\n# still code\n";
     const { root, put, get } = workspace(original);

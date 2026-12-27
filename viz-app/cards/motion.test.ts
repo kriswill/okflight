@@ -93,6 +93,25 @@ describe("refocus transition", () => {
     return m;
   };
 
+  for (const id of ["constructor", "toString", "hasOwnProperty", "__proto__"]) {
+    test(`refocusing animates and removes the outgoing ${id} card`, () => {
+      const graph = buildModel({
+        nodes: ["a", "f", id].map((key) => node(key, "Decision")),
+        edges: [
+          { s: "a", t: "f" },
+          { s: "f", t: id },
+        ],
+      });
+      const m = createCardMotion({ reducedMotion: () => false });
+      m.setLayout(layoutCards(cardGraph(graph, "f", 1, all)!));
+      expect(m.sample(id)).not.toBeNull();
+      m.setLayout(layoutCards(cardGraph(graph, "a", 1, all)!));
+      expect(m.renderList.find((r) => r.id === id)?.exiting).toBe(true);
+      m.step(DURATION_MS);
+      expect(m.sample(id)).toBeNull();
+    });
+  }
+
   test("keeps exiting cards mounted, settles exactly at the duration", () => {
     const m = start();
     expect(m.settled).toBe(false);

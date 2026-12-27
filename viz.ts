@@ -506,7 +506,7 @@ const builtinFacet = (
   dflt: string,
 ) => {
   if (cfg.facets.some((f) => f.name === name)) return;
-  const ids: Record<string, string> = {};
+  const ids: Record<string, string> = Object.create(null);
   for (const n of nodes) ids[n.id] = valueOf(n.fm);
   if (!Object.values(ids).some((v) => v !== dflt)) return;
   // Include the shared reader's unknown sentinel, never untrusted raw statuses.

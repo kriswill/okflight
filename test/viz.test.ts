@@ -34,7 +34,9 @@ function build(version: string, display = "") {
     writeFileSync(join(kb, "README.md"), "# Intro");
     writeFileSync(join(kb, "notes.md"), "---\ntitle: Note\n---\n");
     writeFileSync(join(kb, "blank.md"), '---\ntype: " "\n---\n');
-    doc("new");
+    doc("new", "", "[Peer](constructor.md)");
+    doc("constructor");
+    doc("__proto__", "status: experimental");
     doc("nested/peer", "status: experimental");
     doc(
       "nested/old",
@@ -110,7 +112,9 @@ test("root identity reaches the page and About as text, separate from viewer not
 
 test("only typed nonreserved docs become nodes and external targets never enter the page", () => {
   expect(Object.keys(model.byId).sort()).toEqual([
+    "__proto__",
     "audit",
+    "constructor",
     "nested/escape",
     "nested/legacy",
     "nested/old",
@@ -128,6 +132,27 @@ const targets = (id: string) =>
     .filter((e) => e.s === id)
     .map((e) => e.t)
     .sort();
+
+test("filename IDs survive the generated snapshot, status filter and reader backlinks", () => {
+  expect(model.facetById.status!["__proto__"]).toBe("unknown");
+  const viz = createVizState(model);
+  viz.setFacet("status", "unknown");
+  expect(viz.visibleSorted.map((n) => n.id)).toContain("__proto__");
+  viz.setFacet("status", "stable");
+  expect(viz.visibleSorted.map((n) => n.id)).not.toContain("__proto__");
+  viz.selectConcept("new");
+  const panel = mount(DetailPanel, { target: document.body, props: { viz, stageEl: null } });
+  try {
+    flushSync();
+    document.querySelector<HTMLElement>('#body-md a[data-node="constructor"]')!.click();
+    flushSync();
+    expect(viz.selectedConcept?.id).toBe("constructor");
+    document.querySelector<HTMLElement>('.backlinks a[data-node="new"]')!.click();
+    expect(viz.selectedConcept?.id).toBe("new");
+  } finally {
+    unmount(panel);
+  }
+});
 
 test("resource creates a graph edge and navigates directly to the concept", () => {
   expect(targets("nested/only")).toEqual(["nested/peer"]);

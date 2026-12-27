@@ -136,6 +136,10 @@ const targets = (id: string) =>
 test("filename IDs survive the generated snapshot, status filter and reader backlinks", () => {
   expect(model.facetById.status!["__proto__"]).toBe("unknown");
   const viz = createVizState(model);
+  viz.setFacet("status", "unknown");
+  expect(viz.visibleSorted.map((n) => n.id)).toContain("__proto__");
+  viz.setFacet("status", "stable");
+  expect(viz.visibleSorted.map((n) => n.id)).not.toContain("__proto__");
   viz.selectConcept("new");
   const panel = mount(DetailPanel, { target: document.body, props: { viz, stageEl: null } });
   try {

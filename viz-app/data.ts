@@ -290,7 +290,7 @@ export function repoNameFromUrl(url: string | null): string | null {
 
 // IDs come from filenames. Even "constructor" and "__proto__" must be ordinary
 // keys, and absent IDs must resolve to undefined throughout the viewer.
-const conceptIndex = <T>(): Record<string, T> => Object.create(null);
+export const conceptIndex = <T>(): Record<string, T> => Object.create(null);
 
 export function buildModel(raw: RawData): VizModel {
   const cfg = normalizeVizConfig(raw.cfg);

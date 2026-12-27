@@ -5,7 +5,7 @@
 // the flow gets no card; arrows always run in-to-out through the focus.
 // Pure data -> geometry; rendering (Threlte) and reactivity live elsewhere.
 
-import type { ConceptNode, VizModel } from "../data";
+import { conceptIndex, type ConceptNode, type VizModel } from "../data";
 import { arrowHead, edgeSlot, elbowPath, sideSlot, type Head, type Pt } from "./elbow";
 
 // World units ≈ CSS px at ortho zoom 1 (the camera auto-fits via fitZoom).
@@ -439,7 +439,8 @@ export function adaptiveLayout(g: CardGraph, flow: CardFlow) {
 function connectCards(g: CardGraph, flow: CardFlow, placed: ReturnType<typeof placeCards>): CardLayout {
   const { cards, bounds, inPlaced, outPlaced, in2Placed, out2Placed } = placed;
   const arrows: ArrowSpec[] = [];
-  const byId = Object.fromEntries(cards.map((c) => [c.id, c]));
+  const byId = conceptIndex<CardPlacement>();
+  for (const card of cards) byId[card.id] = card;
 
   // Ring 1 in: card exit-edge center to its own slot on the focus entry
   // edge (bottom->top for vertical flow, right->left-edge for horizontal;

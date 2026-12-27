@@ -264,11 +264,10 @@ export function facetValueOf(
   facet: FacetConfig,
   classifyMap: Record<string, string>,
 ): string | undefined {
-  const id = facet.ids[node.id];
-  if (id !== undefined) return id;
+  if (Object.hasOwn(facet.ids, node.id)) return facet.ids[node.id];
   if (facet.classify && facet.classify.types.includes(node.type)) {
-    const v = classifyMap[facet.classify.key === "id" ? node.id : basename(node.id)];
-    if (v !== undefined) return v;
+    const key = facet.classify.key === "id" ? node.id : basename(node.id);
+    if (Object.hasOwn(classifyMap, key)) return classifyMap[key];
   }
   if (facet.frontmatter) {
     const fmv = node.fm[facet.frontmatter];
@@ -289,6 +288,10 @@ export function repoNameFromUrl(url: string | null): string | null {
   );
 }
 
+// IDs come from filenames. Even "constructor" and "__proto__" must be ordinary
+// keys, and absent IDs must resolve to undefined throughout the viewer.
+const conceptIndex = <T>(): Record<string, T> => Object.create(null);
+
 export function buildModel(raw: RawData): VizModel {
   const cfg = normalizeVizConfig(raw.cfg);
   const nodes = raw.nodes;
@@ -298,19 +301,22 @@ export function buildModel(raw: RawData): VizModel {
   const commitUrl = raw.commitUrl || null;
   const repoName = repoNameFromUrl(repoUrl);
   const commits = raw.commits || {};
-  const byId: Record<string, ConceptNode> = Object.fromEntries(nodes.map((n) => [n.id, n]));
+  const byId = conceptIndex<ConceptNode>();
+  const adjById = conceptIndex<Set<string>>();
+  for (const n of nodes) {
+    byId[n.id] = n;
+    adjById[n.id] = new Set();
+  }
   const indexOf = new Map(nodes.map((n, i) => [n.id, i]));
   const edges = raw.edges.filter((e) => byId[e.s] && byId[e.t]);
   const edgeIdx: [number, number][] = edges.map((e) => [indexOf.get(e.s)!, indexOf.get(e.t)!]);
 
-  const deg: Record<string, number> = {};
-  const inLinks: Record<string, string[]> = {};
-  const adjById: Record<string, Set<string>> = {};
-  for (const n of nodes) adjById[n.id] = new Set();
+  const deg = conceptIndex<number>();
+  const inLinks = conceptIndex<string[]>();
   for (const e of edges) {
     deg[e.s] = (deg[e.s] || 0) + 1;
     deg[e.t] = (deg[e.t] || 0) + 1;
-    (inLinks[e.t] = inLinks[e.t] || []).push(e.s);
+    (inLinks[e.t] ??= []).push(e.s);
     adjById[e.s]!.add(e.t);
     adjById[e.t]!.add(e.s);
   }
@@ -351,7 +357,7 @@ export function buildModel(raw: RawData): VizModel {
   const facetById: Record<string, Record<string, string>> = {};
   for (const f of cfg.facets) {
     const classifyMap = f.classify ? (facetMaps[f.name] ?? {}) : {};
-    const resolved: Record<string, string> = {};
+    const resolved = conceptIndex<string>();
     for (const n of nodes) {
       const v = facetValueOf(n, f, classifyMap);
       if (v !== undefined) resolved[n.id] = v;

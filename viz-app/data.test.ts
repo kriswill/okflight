@@ -41,6 +41,32 @@ describe("buildModel", () => {
     expect(m.inLinks).toEqual({ b: ["a", "c"] });
   });
 
+  for (const id of ["constructor", "toString", "hasOwnProperty", "__proto__"]) {
+    const edge = { s: "a", t: id };
+    const root = { title: "Home", desc: "", links: [{ kind: "concept" as const, id }] };
+    test(`indexes a real ${id} concept and its connections`, () => {
+      const peer = node(id, "Decision");
+      const graph = buildModel({ nodes: [raw.nodes[0]!, peer], edges: [edge], root });
+      expect(graph.byId[id]).toBe(peer);
+      expect(graph.edgeIdx).toEqual([[0, 1]]);
+      expect(graph.deg[id]).toBe(1);
+      expect(graph.inLinks[id]).toEqual(["a"]);
+      expect(graph.adjById[id]).toEqual(new Set(["a"]));
+      expect(graph.adjById.a).toEqual(new Set([id]));
+      expect(graph.radii[1]).toBe(graph.radii[0]!);
+      expect(graph.root?.links).toEqual(root.links);
+    });
+    test(`does not invent a missing ${id} concept`, () => {
+      const graph = buildModel({ ...raw, edges: [edge, { s: id, t: "a" }], root });
+      expect(graph.byId[id]).toBeUndefined();
+      expect(graph.edges).toEqual([]);
+      expect(graph.deg[id]).toBeUndefined();
+      expect(graph.inLinks[id]).toBeUndefined();
+      expect(neighborsWithin(graph, id, 1)).toEqual(new Set());
+      expect(graph.root?.links).toEqual([]);
+    });
+  }
+
   test("type counts and taxonomy-types-first ordering with alpha overflow", () => {
     expect(m.typeCounts).toEqual({ Decision: 1, "Zeta Type": 1, "Alpha Module": 1 });
     expect(m.allTypes).toEqual(["Alpha Module", "Decision", "Zeta Type"]);
@@ -412,6 +438,14 @@ describe("facetValueOf", () => {
     },
   };
   const nix = { kitten: "macos", "flatpak-user": "linux" };
+
+  test("facet lookups skip inherited names but honor declared IDs and classified basenames", () => {
+    const n = node("constructor", "Nix Package", "Peer", { fm: { os: "linux" } });
+    expect(facetValueOf(n, facet, {})).toBe("linux");
+    expect(facetValueOf(n, facet, { constructor: "macos" })).toBe("macos");
+    expect(facetValueOf(n, { ...facet, ids: { constructor: "linux" } }, { constructor: "macos" })).toBe("linux");
+    expect(facetValueOf(node("nested/toString", "Nix Package"), facet, {})).toBeUndefined();
+  });
 
   test("ids wins over classify, frontmatter, and types", () => {
     const n = node("hosts/europa", "Alpha Module", "Europa", { fm: { os: "macos" } });
